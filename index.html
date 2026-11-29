@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#e9d9a8"><title>Meadow &amp; Kettle</title><link rel="icon" href="art/portrait.webp"><link rel="stylesheet" href="game.css"></head><body>
+<main id="game" aria-label="Meadow and Kettle storybook roleplaying game">
+<canvas id="world" aria-label="Walkable 3D meadow. Click the ground to walk. Use the arrow keys or W A S D to walk. Tap D for movement debug, or hold D to walk east." tabindex="0"></canvas>
+<canvas id="motion-grid" aria-hidden="true" hidden></canvas>
+<div id="marks"></div><div id="effects"></div>
+<header><div class="plaque"><span class="leaf" aria-hidden="true">❧</span><div><h1>Meadow &amp; Kettle</h1><div id="zone">Willowbank Meadow</div></div></div>
+<nav aria-label="Game controls"><button id="rotate" title="Turn camera" aria-label="Turn camera">⟳</button><button id="sound" title="Mute sound" aria-label="Mute sound">♫</button><button id="journalButton" title="Open travel journal" aria-label="Open travel journal"><svg viewBox="0 0 24 24"><path d="M3 5c4-1 7-.4 9 1.4 2-1.8 5-2.4 9-1.4v14c-3.5-1-6.4-.7-9 1-2.6-1.7-5.5-2-9-1zM12 7v13"/></svg></button></nav></header>
+<aside id="motion-debug" aria-label="Movement debug" hidden><output id="motion-pose" aria-live="off"></output><output id="motion-fps" aria-live="off">– FPS</output><button id="motion-slow" type="button" aria-pressed="false">0.2× slow motion</button>
+<button id="walk-frames" type="button" aria-pressed="false" aria-controls="walk-chart">F · Walk frames</button>
+<button id="visual-s" type="button" aria-pressed="true">S · Sun &amp; shadows</button>
+<button id="visual-t" type="button" aria-pressed="true">T · Tree volume</button>
+<button id="visual-h" type="button" aria-pressed="true">H · Ground height</button></aside>
+<figure id="walk-chart" aria-label="Walk sprite sheet, eight directions by eight frames" hidden>
+<figcaption>Walk frames <small>F to close</small></figcaption>
+<div class="frame-numbers" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+<div class="frame-rows" aria-hidden="true"><span>N</span><span>NE</span><span>E</span><span>SE</span><span>S</span><span>SW</span><span>W</span><span>NW</span></div>
+<img src="art/player-walk.webp" alt="Each row shows two steps, from north clockwise to northwest.">
+</figure>
+<div id="action" hidden></div><div id="levelUp" hidden></div>
+<div class="bottom"><div id="stat"><img src="art/portrait.webp" alt=""><div><div class="statrow"><b id="level">Lv. 1</b><span id="xp">0 XP</span></div><div class="xp"><i id="bar"></i></div></div></div>
+<button id="tea" title="Sit down for tea"><svg viewBox="0 0 24 24"><path d="M4 9h12v4a6 6 0 0 1-12 0zm12 1h2.1a2.8 2.8 0 0 1 0 5.6H16M3 20h15M7 6c-2-2 2-2 0-4m4 4c-2-2 2-2 0-4"/></svg><span>Take tea</span></button></div>
+<div id="hint">Tap the ground to walk · Tap a creature to fight</div>
+<div id="loading">Opening the meadow…</div><div id="live" class="sr" aria-live="polite"></div>
+</main><dialog id="journal"><form method="dialog"><button class="dismiss" aria-label="Close journal">×</button></form><p class="eyebrow">TRAVEL JOURNAL</p><h2>Around Willowbank</h2><p id="summary"></p><div class="rows" id="entries"></div><h3>Walk to a landmark</h3><div id="landmarks"><button data-x="-3" data-z="6">Willow meadow</button><button data-x="3" data-z="-3">The footbridge</button><button data-x="-5.5" data-z="-10">Peach orchard</button><button data-x="7.5" data-z="-10.5">Windmill lane</button></div><p class="small">Tap a creature once to finish its encounter. Step away and your traveler will take tea. Drag the scenery to turn the camera, or use Q and E. Use the scroll wheel to zoom.</p><p id="saveStatus" class="small"></p></dialog>
+<script src="art-data.js"></script><script src="player-animation.js"></script><script src="landscape.js"></script><script src="ground.js"></script><script src="render.js"></script><script src="trees.js"></script><script src="map.js"></script><script src="motion-debug.js"></script><script src="game.js"></script></body></html>
