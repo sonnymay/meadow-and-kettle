@@ -1,0 +1,40 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #bfe0c8;
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+canvas {
+  display: block;
+  touch-action: none; /* let pointer events handle taps/drags on phones */
+}
+
+#ui {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  pointer-events: none;
+  color: #fffaf0;
+  text-shadow: 0 1px 0 #3d2b1a, 0 0 6px rgba(40, 28, 15, 0.55);
+}
+
+#title {
+  font-size: 17px;
+  font-weight: bold;
+  letter-spacing: 0.3px;
+}
+
+#hint {
+  margin-top: 3px;
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+#hint.error {
+  color: #ffd6d6;
+}
