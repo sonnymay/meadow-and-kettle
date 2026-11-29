@@ -4,7 +4,7 @@ const Render = (() => {
   const game=document.getElementById('world');
   const images={}, textures={}, groups={}, white=[1,1,1,1], uv=[[0,0],[1,0],[1,1],[0,1]];
   let gl,ctx,program,buffer,uniforms,software=[],width=1,height=1,dpr=1,eye,right,up,forward,focal,lensDistance;
-  let staticMeshes=null,groundImage=null;
+  let staticMeshes=null,groundImage=null,groundTiles=null;
   const sceneryMeshes=new WeakMap();
   const crownTiles=new Map(),barkTiles=new Map(),propMeshes=new Map(),crownUvs=new Map();
   let uploadScratch=new Float32Array(0);
@@ -57,7 +57,18 @@ const Render = (() => {
     const t=(y-eye[1])/ray[1];return {x:eye[0]+t*ray[0],z:eye[2]+t*ray[2]};
   }
   const vertex='attribute vec3 p;attribute vec2 t;attribute vec4 color;uniform vec3 eye,r,u,f;uniform vec2 lens;uniform float fogOffset;varying vec2 tex;varying vec4 tint;varying float depth;void main(){vec3 v=p-eye;float d=dot(v,f);gl_Position=vec4(dot(v,r)*lens.x,dot(v,u)*lens.y,d*1.001-.1501,d);tex=t;tint=color;depth=d-fogOffset;}';
-  const fragment='precision mediump float;uniform sampler2D img;uniform float land,clock;uniform vec3 crownLight;varying vec2 tex;varying vec4 tint;varying float depth;void main(){vec4 c=texture2D(img,tex)*tint;if(c.a<.11 && land>=0.)discard;if(land==2.){vec2 n=(fract(tex*vec2(4.,2.))-.5)*vec2(1.74,-1.70);float nz=sqrt(max(.04,1.-dot(n,n)));c.rgb*=.91+.27*dot(vec3(n,nz),crownLight);}if(land==1.){float x=tex.x*80.-40.;float z=tex.y*80.-40.;float edge=abs(z-(-4.2+2.3*sin((x+3.)*.12)));if(edge<1.32){float a=sin(z*32.+sin(x*4.+clock*.8)+clock*1.45)*.5+.5;float b=sin(x*8.+z*5.-clock*.66)*.5+.5;c.rgb+=vec3(.13,.16,.14)*smoothstep(.78,.98,a*b);}}if(land>=0.)c.rgb=mix(c.rgb,vec3(.62,.77,.74),smoothstep(24.,66.,depth)*.43);gl_FragColor=c;}';
+  // Ground (land==1) with tiles loaded: land.webp is a colour map. A low-frequency region map picks
+  // grass, flowered grass, dirt path or riverbank mud; the tiles repeat at high frequency for detail.
+  // Painted river water is kept as is. Vertex tint (hill and sun shading), sparkle and fog are unchanged.
+  const fragment='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+
+    'uniform sampler2D img,regions,grassA,grassB,dirt,flowered,mud;uniform float land,clock,tiles;uniform vec3 crownLight;varying vec2 tex;varying vec4 tint;varying float depth;'+
+    'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}'+
+    'float noise(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}'+
+    'void main(){vec4 c=texture2D(img,tex);'+
+    'if(land==1.&&tiles==1.){vec4 r=texture2D(regions,tex);vec2 t=tex*'+GroundTiles.scale.toFixed(4)+';'+
+    'vec3 g=mix(texture2D(grassA,t).rgb,texture2D(grassB,t+vec2(.37,.61)).rgb,smoothstep(.3,.7,noise(tex*'+GroundTiles.cells.toFixed(4)+')));'+
+    'g=mix(g,texture2D(flowered,t).rgb,r.b);g=mix(g,texture2D(dirt,t).rgb,r.r);g=mix(g,texture2D(mud,t).rgb,r.g);c.rgb=mix(g,c.rgb,r.a);}'+
+    'c*=tint;if(c.a<.11 && land>=0.)discard;if(land==2.){vec2 n=(fract(tex*vec2(4.,2.))-.5)*vec2(1.74,-1.70);float nz=sqrt(max(.04,1.-dot(n,n)));c.rgb*=.91+.27*dot(vec3(n,nz),crownLight);}if(land==1.){float x=tex.x*80.-40.;float z=tex.y*80.-40.;float edge=abs(z-(-4.2+2.3*sin((x+3.)*.12)));if(edge<1.32){float a=sin(z*32.+sin(x*4.+clock*.8)+clock*1.45)*.5+.5;float b=sin(x*8.+z*5.-clock*.66)*.5+.5;c.rgb+=vec3(.13,.16,.14)*smoothstep(.78,.98,a*b);}}if(land>=0.)c.rgb=mix(c.rgb,vec3(.62,.77,.74),smoothstep(24.,66.,depth)*.43);gl_FragColor=c;}';
   function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
   let attributes;
   function bindGeometry(handle){
@@ -86,7 +97,10 @@ const Render = (() => {
     attributes=['p','t','color'].map(n=>gl.getAttribLocation(program,n));
     for(const slot of attributes)gl.enableVertexAttribArray(slot);
     bindGeometry(buffer);
-    uniforms=Object.fromEntries(['eye','r','u','f','lens','land','clock','fogOffset','crownLight'].map(n=>[n,gl.getUniformLocation(program,n)]));
+    uniforms=Object.fromEntries(['eye','r','u','f','lens','land','clock','fogOffset','crownLight','tiles'].map(n=>[n,gl.getUniformLocation(program,n)]));
+    // Ground tile samplers live on texture units 1-6; everything else keeps using unit 0.
+    ['regions','grassA','grassB','dirt','flowered','mud'].forEach((n,i)=>gl.uniform1i(gl.getUniformLocation(program,n),i+1));
+    gl.uniform1f(uniforms.tiles,0);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   }
   function makeContactShadow(){
@@ -106,6 +120,9 @@ const Render = (() => {
     await Promise.all(Object.entries(sources).map(async ([n,file])=>{
       const im=new Image();im.src='art/'+file;await im.decode();images[n]=im;
     }));
+    // Optional: without the tiles (e.g. an offline build that did not embed them) the painting is used.
+    const tiles=await GroundTiles.load(f=>typeof embeddedArt==='undefined'?'art/tiles/'+f:embeddedArt['tiles/'+f]);
+    if(tiles)groundTiles={images:tiles,map:GroundTiles.regions(images.land)};
     for(const [action,meta] of Object.entries(PlayerAnimation.actions)){
       const image=images[action], w=image.width/meta.columns, h=image.height/PlayerAnimation.rows;
       if(!Number.isInteger(w)||!Number.isInteger(h)||w!==h)throw Error('Invalid '+action+' sprite grid');
@@ -133,7 +150,27 @@ const Render = (() => {
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       if((im.width&(im.width-1))===0&&(im.height&(im.height-1))===0){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}
     }
+    if(gl&&groundTiles)uploadGroundTiles();
     cameraUpdate();
+  }
+  function uploadGroundTiles(){
+    // Uploaded once and left bound on units 1-6; the draw loop only ever rebinds unit 0.
+    const aniso=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+    const {size,data}=groundTiles.map;
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    ['grassA','grassB','dirt','flowered','mud'].forEach((name,i)=>{
+      const im=groundTiles.images[name];
+      gl.activeTexture(gl.TEXTURE2+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    });
+    gl.activeTexture(gl.TEXTURE0);gl.uniform1f(uniforms.tiles,1);
   }
   function begin(){cameraUpdate();for(const k of Object.keys(groups))groups[k].length=0;software=[];}
   function face(v,mat='flat',color=white,coords=uv,depthBias=0,sortDepth){
@@ -416,7 +453,10 @@ const Render = (() => {
   function buildSoftwareGround(){
     const art=images.land,w=art.width,h=art.height;
     const c=softwareTile(art,[0,0,w,h]).getContext('2d');
-    const bytes=c.getImageData(0,0,w,h).data,lit=new Uint8ClampedArray(bytes);
+    let bytes=c.getImageData(0,0,w,h).data;
+    // Same size map as before, so the per-frame rasterizer cost does not change.
+    if(groundTiles)bytes=GroundTiles.bake(art,bytes,groundTiles.images,groundTiles.map);
+    const lit=new Uint8ClampedArray(bytes);
     // Bake slope irradiance once. This is the same vertex field as the WebGL mesh.
     for(let j=0;j<h;j++){
       const z=(j+.5)/h*80-40;
