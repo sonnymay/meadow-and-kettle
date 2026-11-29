@@ -14,7 +14,7 @@ const MotionDebug = (() => {
     frames.setAttribute('aria-pressed',String(show));
   }
   frames.addEventListener('click',()=>showFrames(chart.hidden));
-  const switches={s:'sun',t:'trees',h:'hills'};
+  const switches={s:'sun',t:'trees',h:'hills',p:'props'};
   function shortcut(key){
     if(!enabled)return false;
     if(key==='f'){showFrames(chart.hidden);return true;}

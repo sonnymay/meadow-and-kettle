@@ -115,7 +115,7 @@ const Render = (() => {
     return tile;
   }
   async function init(){
-    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',canopy:'canopies.webp'};
+    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
     for(const [action,meta] of Object.entries(PlayerAnimation.actions))sources[action]=meta.file;
     await Promise.all(Object.entries(sources).map(async ([n,file])=>{
       const im=new Image();im.src='art/'+file;await im.decode();images[n]=im;
@@ -171,6 +171,62 @@ const Render = (() => {
       if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     });
     gl.activeTexture(gl.TEXTURE0);gl.uniform1f(uniforms.tiles,1);
+  }
+  // Stage 2 region map (dirt, mud, flowers, water). The props scatter needs it even
+  // when the tiles themselves are unavailable, so it can be built from land.webp alone.
+  let regionMap=null;
+  function regions(){return regionMap??=groundTiles?.map??GroundTiles.regions(images.land);}
+
+  // Stage 3 props: camera-facing cards like the traveler, bottom-center anchored, all
+  // from props.webp. WebGL: one 'props' batch, back-to-front within the batch so soft
+  // edges blend over the props behind; a card covering the traveler goes to 'propsFade',
+  // drawn after him without writing depth (the canopy/rock fade). Shadows are static.
+  const propUvs=PROPS.items.map(it=>{
+    const [x,y,w,h]=it.rect,[sw,sh]=PROPS.size;
+    const u0=(x+.5)/sw,u1=(x+w-.5)/sw,v0=(y+.5)/sh,v1=(y+h-.5)/sh;
+    return [[[u0,v0],[u1,v0],[u1,v1],[u0,v1]],[[u1,v0],[u0,v0],[u0,v1],[u1,v1]]];
+  });
+  const propPool=[],propOrder=[],propQuad=[[0,0,0],[0,0,0],[0,0,0],[0,0,0]];
+  // The painted body spans 62% of the traveler's cell height (2.28 world units).
+  const travelerBody=PlayerAnimation.fullHeight*travelerScale*.62,propTiles=new Map();
+  const propSolid=[1,1,1,1],propFaded=[1,1,1,.40],byDepth=(a,b)=>b.d-a.d;
+  function props(list,hero,heroY,t,shadowFn){
+    const foot=project(hero.x,heroY,hero.z),body=foot.k*travelerBody,half=body*.16;
+    let n=0;propOrder.length=0;
+    for(const q of list){
+      if(Math.abs(q.x-hero.x)>30||Math.abs(q.z-hero.z)>32)continue;
+      const y=MeadowGround.height(q.x,q.z)+.02,p=project(q.x,y,q.z);
+      if(p.d<.7||p.d-lensDistance+12.2>66)continue;
+      const sw=p.k*q.w*.5,sh=p.k*q.h;
+      if(p.x+sw<0||p.x-sw>width||p.y<0||p.y-sh>height)continue;
+      // Fade only a nearer card that reaches above the traveler's knees and overlaps him.
+      const covers=p.d<foot.d&&Math.abs(p.x-foot.x)<sw+half&&p.y-sh<foot.y-body*.35&&p.y>foot.y-body;
+      const e=propPool[n]??=(propPool[n]={});n++;
+      e.q=q;e.y=y;e.d=p.d;e.fade=covers;propOrder.push(e);
+    }
+    propOrder.sort(byDepth);
+    for(const e of propOrder){
+      const q=e.q,x=q.x,y=e.y,z=q.z,hw=q.w*.5,h=q.h;
+      const lean=t&&q.sway?Math.sin(t*1.3+q.phase)*q.sway*h:0;
+      const lx=right[0]*hw,lz=right[2]*hw,tx=up[0]*h+right[0]*lean,ty=up[1]*h,tz=up[2]*h+right[2]*lean;
+      if(!gl){
+        // Software devices: only solid props (bushes, rocks, wood, mushrooms) cast a
+        // per-frame shadow; the faint ovals under grass, flowers and reeds are skipped.
+        if(q.shadow[4])shadowFn(q);
+        // Cropped and halved once per prop type, like the software flowers.
+        let tile=propTiles.get(q.index);
+        if(!tile){tile=softwareTile(images.props,PROPS.items[q.index].rect,.5);propTiles.set(q.index,tile);}
+        const v=[[x-lx+tx,y+ty,z-lz+tz],[x+lx+tx,y+ty,z+lz+tz],[x+lx,y,z+lz],[x-lx,y,z-lz]];
+        software.push({kind:'sprite',image:tile,v,d:e.d,flip:q.flip,opacity:e.fade?.40:1});
+        continue;
+      }
+      const v=propQuad;
+      v[0][0]=x-lx+tx;v[0][1]=y+ty;v[0][2]=z-lz+tz;
+      v[1][0]=x+lx+tx;v[1][1]=y+ty;v[1][2]=z+lz+tz;
+      v[2][0]=x+lx;v[2][1]=y;v[2][2]=z+lz;
+      v[3][0]=x-lx;v[3][1]=y;v[3][2]=z-lz;
+      face(v,e.fade?'propsFade':'props',e.fade?propFaded:propSolid,propUvs[q.index][q.flip?1:0]);
+    }
   }
   function begin(){cameraUpdate();for(const k of Object.keys(groups))groups[k].length=0;software=[];}
   function face(v,mat='flat',color=white,coords=uv,depthBias=0,sortDepth){
@@ -572,9 +628,9 @@ const Render = (() => {
       gl.uniform2f(uniforms.lens,2*focal/width,2*focal/height);gl.uniform1f(uniforms.clock,t%1000);gl.uniform1f(uniforms.fogOffset,lensDistance-12.2);
       const [lx,ly,lz]=Landscape.sun;gl.uniform3f(uniforms.crownLight,lx*right[0]+lz*right[2],ly,-lx*right[2]+lz*right[0]);
       // Faded canopies and rocks come last and leave depth untouched so the traveler shows through.
-      for(const mat of ['land','structure','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'idle','walk','attack',...overlayMats,'canopyFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
-        const rockFade=mat.startsWith('rockFade:'),over=mat.endsWith(':over'),canopyMat=mat==='canopy'||mat==='canopyFade';
-        const texture=textures[mat==='canopyFade'?'canopy':rockFade?mat.slice(9):over?mat.slice(0,-5):mat];
+      for(const mat of ['land','structure','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack',...overlayMats,'canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
+        const rockFade=mat.startsWith('rockFade:')||mat==='propsFade',over=mat.endsWith(':over'),canopyMat=mat==='canopy'||mat==='canopyFade';
+        const texture=textures[mat==='canopyFade'?'canopy':mat==='propsFade'?'props':rockFade?mat.slice(9):over?mat.slice(0,-5):mat];
         const mode=mat==='land'?1:mat==='contact'?-1:canopyMat&&Landscape.features.sun?2:0;
         gl.uniform1f(uniforms.land,mode);gl.depthMask(mat!=='contact'&&mat!=='canopyFade'&&!rockFade&&!over);
         const mesh=mat==='land'?groundMesh:staticMeshes?.[mat];
@@ -630,5 +686,5 @@ const Render = (() => {
       for(let i=1;i<points.length-1;i++)softwareTri(texture,[points[0],points[i],points[i+1]],[coords[0],coords[i],coords[i+1]]);
     }
   }
-  return {init,begin,crown,fixedProps,cachedMesh,terrain,scenery,finish,face,shadow,playerShadow,sprite,playerFrame,project,ground,camera,travelerScale,get width(){return width},get height(){return height},get right(){return right},get gpu(){return !!gl}};
+  return {init,begin,crown,fixedProps,regions,props,cachedMesh,terrain,scenery,finish,face,shadow,playerShadow,sprite,playerFrame,project,ground,camera,travelerScale,get width(){return width},get height(){return height},get right(){return right},get gpu(){return !!gl}};
 })();

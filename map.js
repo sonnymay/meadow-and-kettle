@@ -130,12 +130,27 @@ const Meadow=(()=>{
     R.shadow(p.x,base,p.z,p.h*.22,p.h*.12,.66,p.h*.46,true);
     if(p.name!=='stone'&&Landscape.features.trees)Trees.trunk(p,base);
   }
+  // Stage 3 decorative props, scattered once from the ground region map (needs the
+  // loaded land.webp, so on first draw). They add no colliders and no click targets.
+  let decor=null;
+  function decorations(){
+    return decor??=Props.scatter(R.regions(),{trees:props.filter(p=>p.name!=='stone'),colliders,houses,river,bridgeX,bridgeZ,start:{x:-3.12,z:6.6}});
+  }
+  function decorShadow(q){
+    const [rx,rz,opacity,reach,base]=q.shadow;
+    R.shadow(q.x,MeadowGround.height(q.x,q.z),q.z,rx,rz,opacity,reach,base);
+  }
   function draw(t,hero){
+    const flags=Landscape.features,showProps=flags.props&&decorations();
     R.terrain();
     R.scenery(Landscape.features.hills?(Landscape.features.sun?elevatedLit:elevatedStructures):(Landscape.features.sun?litStructures:structures));
     if(R.gpu){
-      const flags=Landscape.features,key=Number(flags.sun)*4+Number(flags.trees)*2+Number(flags.hills);
-      R.fixedProps(key,()=>{for(const p of props)drawBases(p,MeadowGround.height(p.x,p.z));});
+      // Prop shadows never move (world-space sun), so they join the trees' static batch.
+      const key=Number(flags.sun)*4+Number(flags.trees)*2+Number(flags.hills)+Number(!!showProps)*8;
+      R.fixedProps(key,()=>{
+        for(const p of props)drawBases(p,MeadowGround.height(p.x,p.z));
+        if(showProps)for(const q of decor.list)decorShadow(q);
+      });
     }
     const hp=R.project(hero.x,1,hero.z);
     for(const p of props){
@@ -151,6 +166,7 @@ const Meadow=(()=>{
       }
       else R.sprite(p.name,p.x,base,p.z,p.h,{flip:p.flip,opacity:alpha,lean:p.name==='stone'?0:Math.sin(t*.57+p.phase)*.035});
     }
+    if(showProps)R.props(decor.list,hero,surface(hero.x,hero.z),t,decorShadow);
     for(const p of flowers)if(Math.abs(p.x-hero.x)<20&&Math.abs(p.z-hero.z)<26)R.sprite(p.name,p.x,MeadowGround.height(p.x,p.z),p.z,p.h,{lean:Math.sin(p.phase+t*1.5)*.026});
     // Working sails occupy a vertical plane in front of the mill tower.
     const cx=4.3,cy=3.74+MeadowGround.height(4.3,-19.8),cz=-18.70;
@@ -178,5 +194,5 @@ const Meadow=(()=>{
   const glintCount=44;
   const glints=Array.from({length:glintCount},()=>[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]);
   const glintColors=Array.from({length:glintCount},()=>[.85,.94,.83,.5]);
-  return {draw,route,valid,surface,zone,ring,river,bridgeZ};
+  return {draw,route,valid,surface,zone,ring,river,bridgeZ,decorations};
 })();

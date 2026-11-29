@@ -2,7 +2,7 @@
 
 // A single world-space sun. Rotating the camera never rotates a cast shadow on the map.
 const Landscape=(()=>{
-  const features={sun:true,trees:true,hills:true};
+  const features={sun:true,trees:true,hills:true,props:true};
   const sx=-.59,sy=.82,sz=-.48,length=Math.hypot(sx,sy,sz);
   const sun=[sx/length,sy/length,sz/length];
   const castLength=Math.hypot(sx,sz),cast=[-sx/castLength,-sz/castLength];

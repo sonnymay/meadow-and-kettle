@@ -336,7 +336,7 @@
   window.addEventListener('keydown',e=>{
     if(journal.open||e.altKey||e.metaKey||e.ctrlKey)return;
     const k=e.key.toLowerCase();
-    if((k==='f'||k==='t'||k==='h')&&MotionDebug.enabled){if(!e.repeat)MotionDebug.shortcut(k);e.preventDefault();return;}
+    if((k==='f'||k==='t'||k==='h'||k==='p')&&MotionDebug.enabled){if(!e.repeat)MotionDebug.shortcut(k);e.preventDefault();return;}
     if(k==='s'&&MotionDebug.enabled){
       e.preventDefault();
       if(!e.repeat&&sTimer===null&&!keys.has('s')){
@@ -376,7 +376,7 @@
   document.addEventListener('visibilitychange',()=>{releaseKeys();if(document.hidden){stepTime(now());snapshot();}else{stepTime(now());snapshot();}});
   window.addEventListener('pagehide',()=>{stepTime(now());snapshot();});
   try{
-    await R.init();const restored=restore();stepTime(now());axisAngle=desiredYaw;R.camera.yaw=axisAngle;followCamera(1);
+    await R.init();M.decorations();const restored=restore();stepTime(now());axisAngle=desiredYaw;R.camera.yaw=axisAngle;followCamera(1);
     makeTargets();updateHud();if(restored)seenInput=true;el('loading').hidden=true;requestAnimationFrame(frame);
   }catch(e){el('loading').textContent='The meadow could not load. Refresh to try again.';console.error(e);}
 })();
