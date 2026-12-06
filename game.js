@@ -3,15 +3,15 @@
   const el=id=>document.getElementById(id),R=Render,M=Meadow;
   const world=el('world'),marks=el('marks'),journal=el('journal'),live=el('live');
   const saveKey='meadow-and-kettle-v1',now=MotionDebug.now,clamp=(n,a,b)=>Math.min(b,Math.max(a,n)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-  // Travel is measured in ground pixels per second, independent of the camera.
-  const pathSpeed=275/PlayerAnimation.pixelsPerUnit,keySpeed=255/PlayerAnimation.pixelsPerUnit;
+  // Locked 1:1 to existing 60px walk sheet (stride = 0.72 world units -> ~2.43 cycles/s, ~19.4 fps).
+  const pathSpeed=1.75,keySpeed=1.65;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const kinds={berry:{title:'Blueberry Puff',hp:9,xp:8,h:.96},peach:{title:'Peachling',hp:12,xp:11,h:1.03},acorn:{title:'Acorn Pip',hp:11,xp:10,h:.85}};
   const homes=[['berry',-.95,5.9],['berry',-5.9,2.3],['acorn',4.5,4.25],['berry',-7.2,9.2],['peach',-3.8,-10.8],['peach',-9.4,-11.25],['acorn',6.8,-8.6],['peach',.5,-15.6],['acorn',10,-17.5]];
   const mobs=homes.map(([kind,x,z],id)=>({id,kind,x,z,sx:x,sz:z,hp:kinds[kind].hp,backAt:0,hit:0,phase:id*2.71,flip:false}));
   let xpTotal=0,counts={berry:0,peach:0,acorn:0},soundOn=true,storageOK=true;
   const hero={x:-3.12,z:6.6,dx:1,dz:-.12,walkDistance:0,state:'stand',moving:false};
-  let path=[],target=null,nextHit=0,swingAt=-50,lastInput=now(),lastNow=now(),lastSave=0,turnUntil=0,routeDistance=0,saveDirty=false,marker=null,foundAt=0,desiredYaw=.04,goalZoom=1,seenInput=false;
+  let path=[],target=null,nextHit=0,swingAt=-50,lastInput=now(),lastNow=now(),lastSave=0,routeDistance=0,saveDirty=false,marker=null,foundAt=0,desiredYaw=0,goalZoom=1,seenInput=false;
   const keys=new Set(),particles=[],floaters=[],pendingDamage=[];
   function stats(){
     let level=1,spent=0,need=8;
@@ -66,7 +66,6 @@
     if(!first)return;
     const length=dist(hero,first);
     hero.dx=(first.x-hero.x)/length;hero.dz=(first.z-hero.z)/length;
-    turnUntil=now()+.055;
   }
   function onInput(){swingAt=-50;pendingDamage.length=0;enableAudio();lastInput=now();seenInput=true;hero.state='stand';saveDirty=true;}
   function takeTea(manual=true){
@@ -109,8 +108,8 @@
       target=null;path=[];hero.state='stand';note('Gained '+kinds[m.kind].xp+' experience. Level '+level+'.');updateHud();saveDirty=true;
     }else saveDirty=true;
   }
-  function followRoute(dt,t){
-    let budget=Math.max(0,Math.min(dt,t-turnUntil))*pathSpeed;
+  function followRoute(dt){
+    let budget=Math.max(0,dt)*pathSpeed;
     while(path.length&&budget>0){
       const point=path[0],dx=point.x-hero.x,dz=point.z-hero.z;
       const distance=Math.hypot(dx,dz);
@@ -138,10 +137,13 @@
       const v={x:(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0),z:(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)};
       const len=Math.hypot(v.x,v.z);if(len){
         const co=Math.cos(R.camera.yaw),si=Math.sin(R.camera.yaw),dx=(v.x*co+v.z*si)/len,dz=(-v.x*si+v.z*co)/len;const dd=dt*keySpeed;
-        if(M.valid(hero.x+dx*dd,hero.z+dz*dd)){hero.x+=dx*dd;hero.z+=dz*dd;hero.walkDistance+=dd;hero.moving=true;}
+        const nx=hero.x+dx*dd,nz=hero.z+dz*dd;
+        if(M.valid(nx,nz)){hero.x=nx;hero.z=nz;hero.walkDistance+=dd;hero.moving=true;}
+        else if(Math.abs(dx)>.01&&M.valid(nx,hero.z)){hero.x=nx;hero.walkDistance+=Math.abs(dx*dd);hero.moving=true;}
+        else if(Math.abs(dz)>.01&&M.valid(hero.x,nz)){hero.z=nz;hero.walkDistance+=Math.abs(dz*dd);hero.moving=true;}
         hero.dx=dx;hero.dz=dz;lastInput=t;saveDirty=true;
       }
-    }else if(path.length)followRoute(dt,t);
+    }else if(path.length)followRoute(dt);
     if(target&&!path.length){
       const reach=dist(hero,target);
       if(reach<=1.72){hero.state='fight';hero.dx=(target.x-hero.x)/(reach||1);hero.dz=(target.z-hero.z)/(reach||1);if(t>=nextHit)hit(t);}
@@ -194,42 +196,7 @@
     }
     if(!target)hp.hidden=true;
   }
-  // Walk smoothing (render-only). Mid-stride the walk pose carries a faded
-  // neighbour cell. Start and stop crossfade with idle only while the traveler is
-  // stationary: on start, during the existing turn pause before the first step; on
-  // stop, from the last drawn walk cell pinned to its ground spot. Nothing glides.
-  const startPose={action:'walk',row:0,column:0,footX:0,footZ:0};
-  const stopPose={action:'walk',row:0,column:0,footX:0,footZ:0};
-  let wasWalking=false,stopAt=-50,stopFootX=0,stopFootZ=0;
-  const ease=k=>k<=0?0:k>=1?1:k*k*(3-2*k);
-  function crossfade(from,to,w,x,y,z){
-    // Draw the dominant pose opaque and the other on top at its smaller weight.
-    if(w<.5){R.playerFrame(from,x,y,z);if(w>.02)R.playerFrame(to,x,y,z,w);}
-    else{R.playerFrame(to,x,y,z);if(w<.98)R.playerFrame(from,x,y,z,1-w);}
-  }
-  function drawBlended(pose,x,y,z,t){
-    if(pose.action==='walk'){
-      wasWalking=true;
-      stopPose.row=pose.row;stopPose.column=pose.column;
-      stopFootX=x+(pose.footX||0);stopFootZ=z+(pose.footZ||0);
-      R.playerFrame(pose,x,y,z);
-      if(pose.blend)R.playerFrame(pose.blend,x,y,z,pose.blend.weight);
-      return;
-    }
-    if(wasWalking){wasWalking=false;stopAt=t;}
-    if(pose.action==='idle'&&!reduced){
-      if(path.length&&!hero.moving&&t<turnUntil){
-        startPose.row=pose.row;
-        crossfade(pose,startPose,ease(1-(turnUntil-t)/.055),x,y,z);return;
-      }
-      const k=(t-stopAt)/.15;
-      if(k>=0&&k<1){
-        stopPose.footX=stopFootX-x;stopPose.footZ=stopFootZ-z;
-        crossfade(stopPose,pose,ease(k),x,y,z);return;
-      }
-    }
-    R.playerFrame(pose,x,y,z);
-  }
+
   function drawHero(t){
     const x=hero.x,z=hero.z,y=M.surface(x,z);
     const scale=R.travelerScale;
@@ -238,19 +205,17 @@
     R.playerShadow(x,y,z,hero.state==='tea');
     let pose;
     if(hero.state==='tea'){
-      pose={row:PlayerAnimation.facing(hero.dx,hero.dz,R.camera.yaw),action:'tea',column:0};wasWalking=false;
+      pose={row:PlayerAnimation.facing(hero.dx,hero.dz,R.camera.yaw),action:'tea',column:0};
       R.sprite('tea',x,y,z,(1.41+Math.sin(t*2.4)*.009)*scale,{anchor:.48});
     }else{
       // An approach may reach its target after the initial attack timer has expired.
       // Anticipate that first hit while the legs are still covering the last step.
-      const arrival=path.length?Math.max(turnUntil-t,0)+routeDistance/pathSpeed:0;
+      const arrival=path.length?routeDistance/pathSpeed:0;
       const until=target?Math.max(nextHit-t,arrival):Infinity;
       pose=PlayerAnimation.pose(hero,t,R.camera.yaw,swingAt,until,reduced);
-      // An entire contact interval may pass between paints on a slow device.
-      // Present the contact cell and its number together on the next visible frame.
       const contact=pendingDamage.some(hit=>t-hit.t<.78);
       if(contact&&!hero.moving)pose={row:pose.row,action:'attack',column:PlayerAnimation.hitColumn};
-      drawBlended(pose,x,y,z,t);
+      R.playerFrame(pose,x,y,z);
       if(pose.action==='attack'&&pose.column===PlayerAnimation.hitColumn){
         for(const hit of pendingDamage)if(t-hit.t<.78)pop(hit.x,1.03,hit.z,'−'+hit.power,'hit',t);
       }
@@ -287,18 +252,21 @@
     }
     if(marker&&path.length){const s=.32+Math.sin(t*5)*.045;M.ring(marker.x,M.surface(marker.x,marker.z)+.044,marker.z,s,s,[1,.94,.65,.9]);}
   }
-  let lastDraw=0,axisAngle=.04;
+  let lastDraw=0,axisAngle=0;
   function followCamera(a){
-    R.camera.x+=(hero.x-R.camera.x)*a;
-    R.camera.z+=(hero.z-R.camera.z)*a;
+    const dx=hero.x-R.camera.x,dz=hero.z-R.camera.z;
+    R.camera.x=Math.abs(dx)<.004?hero.x:R.camera.x+dx*a;
+    R.camera.z=Math.abs(dz)<.004?hero.z:R.camera.z+dz*a;
   }
   const zoneLabel=el('zone'),teaLabel=el('tea').querySelector('span');
   function frame(ms){
     const t=now(),dt=Math.min(.10,(ms-lastDraw)/1000||.016)*MotionDebug.rate;lastDraw=ms;
     if(!document.hidden){
       stepTime(t);
-      const a=1-Math.exp(-dt*6);axisAngle+=(desiredYaw-axisAngle)*a;R.camera.yaw=axisAngle;R.camera.zoom+=(goalZoom-R.camera.zoom)*a;
-      followCamera(a);
+      const a=1-Math.exp(-dt*10),camA=1-Math.exp(-dt*24);
+      axisAngle=Math.abs(desiredYaw-axisAngle)<.002?desiredYaw:axisAngle+(desiredYaw-axisAngle)*a;
+      R.camera.yaw=axisAngle;R.camera.zoom+=(goalZoom-R.camera.zoom)*a;
+      followCamera(camA);
       R.begin();M.draw(reduced?0:t%10000,hero);drawMobs(t);drawHero(t);effects(t);R.finish(t%10000);
       const zone=M.zone(hero.x,hero.z);if(zoneLabel.textContent!==zone)zoneLabel.textContent=zone;
       const phrase=target?(hero.moving?'Approaching '+kinds[target.kind].title:'↻  Auto-attacking'):hero.state==='tea'?'☕  Taking tea':'';
@@ -311,7 +279,7 @@
   }
   let pointer=null;
   function pointerDown(e){if(e.button!==0)return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY,angle:desiredYaw,mob:e.target.dataset.mob,drag:false};e.currentTarget.setPointerCapture(e.pointerId);e.preventDefault();enableAudio();}
-  function pointerMove(e){if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;if(Math.hypot(dx,dy)>9)pointer.drag=true;if(pointer.drag){desiredYaw=pointer.angle-dx*.008;saveDirty=true;}}
+  function pointerMove(e){if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;if(Math.hypot(dx,dy)>9)pointer.drag=true;}
   function pointerUp(e){if(!pointer||pointer.id!==e.pointerId)return;const p=pointer;pointer=null;if(p.drag)return;if(p.mob!==undefined)select(mobs[+p.mob]);else{
     walk(MeadowGround.pick(e.clientX,e.clientY));
   }}
@@ -321,49 +289,25 @@
   el('tea').onclick=()=>{if(hero.state==='tea'){onInput();snapshot();}else takeTea();};
   el('sound').onclick=()=>{soundOn=!soundOn;if(soundOn){enableAudio();tone(659,.35);}updateHud();snapshot();};
   const moves=['w','a','s','d','arrowleft','arrowright','arrowup','arrowdown'];
-  // A tap toggles debug. A held D or a movement chord still walks east.
-  let dTimer=null,sTimer=null;
-  function cancelD(){
-    if(dTimer!==null){clearTimeout(dTimer);dTimer=null;}
-  }
   function startMove(k){
     if(!keys.has(k))onInput();
     target=null;path=[];marker=null;keys.add(k);
   }
-  function startEast(){cancelD();startMove('d');}
-  function startSouth(){clearTimeout(sTimer);sTimer=null;startMove('s');}
-  function releaseKeys(){cancelD();clearTimeout(sTimer);sTimer=null;keys.clear();}
+  function releaseKeys(){keys.clear();}
   window.addEventListener('keydown',e=>{
     if(journal.open||e.altKey||e.metaKey||e.ctrlKey)return;
+    if(e.key==='`'||e.key==='F3'){e.preventDefault();if(!e.repeat)MotionDebug.toggle();return;}
     const k=e.key.toLowerCase();
     if((k==='f'||k==='t'||k==='h'||k==='p')&&MotionDebug.enabled){if(!e.repeat)MotionDebug.shortcut(k);e.preventDefault();return;}
-    if(k==='s'&&MotionDebug.enabled){
+    if(moves.includes(k)){
       e.preventDefault();
-      if(!e.repeat&&sTimer===null&&!keys.has('s')){
-        if(keys.size||dTimer!==null){if(dTimer!==null)startEast();startSouth();}
-        else sTimer=setTimeout(startSouth,150);
-      }
-      return;
-    }
-    if(sTimer!==null&&moves.includes(k))startSouth();
-    if(k==='d'){
-      e.preventDefault();
-      if(e.repeat||dTimer!==null||keys.has('d'))return;
-      if(keys.size)startEast();
-      else dTimer=setTimeout(startEast,150);
-    }else if(moves.includes(k)){
-      e.preventDefault();
-      if(dTimer!==null)startEast();
       startMove(k);
     }else if(k==='q'||k==='e'){
-      desiredYaw+=(k==='q'?-1:1)*.13;saveDirty=true;
+      if(!e.repeat){desiredYaw=Math.round(desiredYaw/(Math.PI/4)+(k==='q'?-1:1))*(Math.PI/4);saveDirty=true;}
     }
   });
   window.addEventListener('keyup',e=>{
-    const k=e.key.toLowerCase();
-    if(k==='s'&&sTimer!==null){clearTimeout(sTimer);sTimer=null;MotionDebug.shortcut('s');}
-    if(k==='d'&&dTimer!==null){cancelD();MotionDebug.toggle();}
-    keys.delete(k);
+    keys.delete(e.key.toLowerCase());
   });
   window.addEventListener('blur',releaseKeys);
   function openJournal(){

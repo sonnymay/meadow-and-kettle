@@ -12,15 +12,15 @@ const Render = (() => {
   let sunSector=0;
   const playerRects={};
   const softwareTiles=new Map();
-  const camera={x:-3,z:5,yaw:.045,zoom:1};
-  const minCameraDistance=16,groundLimit=39.9;
+  const camera={x:-3,z:5,yaw:0,zoom:1};
+  const minCameraDistance=42,groundLimit=39.9;
   const travelerScale=PlayerAnimation.paintedScale; // Visible painted body occupies about 15% at the default zoom.
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   function cameraUpdate(){
     width=game.clientWidth;height=game.clientHeight;
     dpr=Math.min(devicePixelRatio||1,gl?1.65:1);
     if(game.width!==Math.round(width*dpr)||game.height!==Math.round(height*dpr)){game.width=Math.round(width*dpr);game.height=Math.round(height*dpr);}
-    const pitch=Math.PI/4,co=Math.cos(camera.yaw),si=Math.sin(camera.yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    const pitch=38*Math.PI/180,co=Math.cos(camera.yaw),si=Math.sin(camera.yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
     sunSector=((Math.round(camera.yaw/(Math.PI/4))%8)+8)%8;
     right=[co,0,-si];up=[-si*sp,cp,-co*sp];forward=[-si*cp,-sp,-co*cp];
     // The composition opens smoothly from portrait to the 16:9 meadow view.
@@ -30,13 +30,11 @@ const Render = (() => {
     const portraitScale=Math.max(portraitFloor,Math.min(width/16,height*.076));
     const targetScale=portraitScale*(1-landscape)+height*.064*landscape;
     const scale=Math.max(targetScale*camera.zoom,width/35,portraitFloor*(1-landscape));
-    const minLens=Math.max((1.55+.55*(1-landscape))*height,.90*width)+5*height*Math.max(0,1-camera.zoom);
+    const minLens=Math.max((3.8+1.0*(1-landscape))*height,2.2*width)+9*height*Math.max(0,1-camera.zoom);
     lensDistance=Math.max(minCameraDistance,minLens/scale);
     focal=scale*lensDistance;
-    // Leave space for the nearby willow in portrait; recenter near the map boundary.
-    const interior=Math.max(0,Math.min(1,(18-Math.abs(camera.x))/6,(22-Math.abs(camera.z))/7));
-    const side=landscape-(1-landscape)*(1-narrow)*interior*Math.min(3.8,width*.33/scale);
-    const rise=(.135+.193*landscape)*height/scale;
+    const side=0;
+    const rise=(.08+.10*landscape)*height/scale;
     const focus=[camera.x+right[0]*side+up[0]*rise,up[1]*rise,camera.z+right[2]*side+up[2]*rise];
     eye=focus.map((v,i)=>v-forward[i]*lensDistance);
     const corners=[ground(0,0),ground(width,0),ground(0,height),ground(width,height)];
@@ -68,7 +66,7 @@ const Render = (() => {
     'if(land==1.&&tiles==1.){vec4 r=texture2D(regions,tex);vec2 t=tex*'+GroundTiles.scale.toFixed(4)+';'+
     'vec3 g=mix(texture2D(grassA,t).rgb,texture2D(grassB,t+vec2(.37,.61)).rgb,smoothstep(.3,.7,noise(tex*'+GroundTiles.cells.toFixed(4)+')));'+
     'g=mix(g,texture2D(flowered,t).rgb,r.b);g=mix(g,texture2D(dirt,t).rgb,r.r);g=mix(g,texture2D(mud,t).rgb,r.g);c.rgb=mix(g,c.rgb,r.a);}'+
-    'c*=tint;if(c.a<.11 && land>=0.)discard;if(land==2.){vec2 n=(fract(tex*vec2(4.,2.))-.5)*vec2(1.74,-1.70);float nz=sqrt(max(.04,1.-dot(n,n)));c.rgb*=.91+.27*dot(vec3(n,nz),crownLight);}if(land==1.){float x=tex.x*80.-40.;float z=tex.y*80.-40.;float edge=abs(z-(-4.2+2.3*sin((x+3.)*.12)));if(edge<1.32){float a=sin(z*32.+sin(x*4.+clock*.8)+clock*1.45)*.5+.5;float b=sin(x*8.+z*5.-clock*.66)*.5+.5;c.rgb+=vec3(.13,.16,.14)*smoothstep(.78,.98,a*b);}}if(land>=0.)c.rgb=mix(c.rgb,vec3(.62,.77,.74),smoothstep(24.,66.,depth)*.43);gl_FragColor=c;}';
+    'c*=tint;if(c.a<.11 && land>=0.)discard;if(land==2.){vec2 n=(fract(tex*vec2(4.,2.))-.5)*vec2(1.74,-1.70);float nz=sqrt(max(.04,1.-dot(n,n)));c.rgb*=.88+.30*dot(vec3(n,nz),crownLight);}if(land==1.){float x=tex.x*80.-40.;float z=tex.y*80.-40.;float dn=.62*noise(vec2(x*.11+3.1,z*.11-1.7))+.38*noise(vec2(x*.27-5.4,z*.27+2.3));float sa=smoothstep(.26,.74,dn);c.rgb*=mix(vec3(.76,.81,.92),vec3(1.06,1.03,.94),sa);float edge=abs(z-(-4.2+2.3*sin((x+3.)*.12)));if(edge<1.32){float a=sin(z*32.+sin(x*4.+clock*.8)+clock*1.45)*.5+.5;float b=sin(x*8.+z*5.-clock*.66)*.5+.5;c.rgb+=vec3(.13,.16,.14)*smoothstep(.78,.98,a*b);}}if(land>=0.)c.rgb=mix(c.rgb,vec3(.68,.79,.80),smoothstep(42.,92.,depth)*.26);gl_FragColor=c;}';
   function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
   let attributes;
   function bindGeometry(handle){
@@ -108,8 +106,8 @@ const Render = (() => {
     tile.width=tile.height=96;
     const brush=tile.getContext('2d'),radius=tile.width/2;
     const fade=brush.createRadialGradient(radius,radius,0,radius,radius,radius);
-    for(const [at,alpha] of [[0,.64],[.38,.57],[.65,.35],[.85,.13],[1,0]]){
-      fade.addColorStop(at,'rgba(31,22,20,'+alpha+')');
+    for(const [at,alpha] of [[0,.54],[.42,.44],[.70,.24],[.88,.08],[1,0]]){
+      fade.addColorStop(at,'rgba(22,30,44,'+alpha+')');
     }
     brush.fillStyle=fade;brush.fillRect(0,0,tile.width,tile.height);
     return tile;
@@ -189,7 +187,11 @@ const Render = (() => {
   const propPool=[],propOrder=[],propQuad=[[0,0,0],[0,0,0],[0,0,0],[0,0,0]];
   // The painted body spans 62% of the traveler's cell height (2.28 world units).
   const travelerBody=PlayerAnimation.fullHeight*travelerScale*.62,propTiles=new Map();
-  const propSolid=[1,1,1,1],propFaded=[1,1,1,.40],byDepth=(a,b)=>b.d-a.d;
+  const propTint=[1,1,1,1],byDepth=(a,b)=>b.d-a.d;
+  function worldLight(x,z){
+    const shade=typeof Meadow!=='undefined'&&Meadow.treeShade?Meadow.treeShade(x,z):0;
+    return Landscape.actorLight(x,z,shade);
+  }
   function props(list,hero,heroY,t,shadowFn){
     const foot=project(hero.x,heroY,hero.z),body=foot.k*travelerBody,half=body*.16;
     let n=0;propOrder.length=0;
@@ -225,7 +227,8 @@ const Render = (() => {
       v[1][0]=x+lx+tx;v[1][1]=y+ty;v[1][2]=z+lz+tz;
       v[2][0]=x+lx;v[2][1]=y;v[2][2]=z+lz;
       v[3][0]=x-lx;v[3][1]=y;v[3][2]=z-lz;
-      face(v,e.fade?'propsFade':'props',e.fade?propFaded:propSolid,propUvs[q.index][q.flip?1:0]);
+      const [lr,lg,lb]=worldLight(x,z);propTint[0]=lr;propTint[1]=lg;propTint[2]=lb;propTint[3]=e.fade?.40:1;
+      face(v,e.fade?'propsFade':'props',propTint,propUvs[q.index][q.flip?1:0]);
     }
   }
   function begin(){cameraUpdate();for(const k of Object.keys(groups))groups[k].length=0;software=[];}
@@ -264,7 +267,7 @@ const Render = (() => {
     if(base)oval(0,Math.max(.15,rz*.53),Math.max(.16,rx*.51),.74);
   }
   function playerShadow(x,y,z,seated){
-    shadow(x,y,z,seated?.64:.41,seated?.41:.24,.9,seated?.60:.9,true);
+    shadow(x,y,z,seated?.66:.46,seated?.44:.30,.85,seated?.65:.95,true);
   }
   function prepareRelief(){
     const rect=ART.rects.stone,tile=softwareTile(images.actors,rect,.45);
@@ -282,7 +285,7 @@ const Render = (() => {
     let u0=(r[0]+.5)/ART.size[0],u1=(r[0]+r[2]-.5)/ART.size[0],v0=(r[1]+.5)/ART.size[1],v1=(r[1]+r[3]-.5)/ART.size[1];if(opts.flip)[u0,u1]=[u1,u0];
     // A hit flash brightens the sprite toward white: tint above 1 in WebGL,
     // an additive second draw in the software renderer.
-    const flash=opts.flash||0,color=[1+flash,1+flash,1+flash*.85,opts.opacity??1];
+    const [lr,lg,lb]=worldLight(x,z),flash=opts.flash||0,color=[lr+flash,lg+flash,lb+flash*.85,opts.opacity??1];
     let mat='actors',tile=softwareTiles.get(r);
     if(name==='stone'&&Landscape.features.sun){
       // Flip the lighting basis with the artwork so the lit side stays sunward.
@@ -332,64 +335,36 @@ const Render = (() => {
     }
     software.push({kind:'sprite',image:tile,v,d:depth,opacity});
   }
-  // alpha<1 draws a blend overlay: the same paper nudged a hair toward the eye
-  // (screen position unchanged), drawn after the opaque frame without writing depth.
-  const overlayTint=[1,1,1,1];
-  function playerFrame(pose,x,y,z,alpha=1){
+  const heroTint=[1,1,1,1];
+  function playerFrame(pose,x,y,z){
     const pivot=PlayerAnimation.pivot,height=PlayerAnimation.fullHeight*travelerScale;
-    const footX=pose.footX||0, footZ=pose.footZ||0;
-    const overlay=alpha<1,toward=overlay?.9985:1,tint=overlay?overlayTint:white;
-    overlayTint[3]=alpha;
-
-    // The lower rows compensate for movement between sampled foot contacts.
-    // The head and torso continue to follow the physical character smoothly.
-    function strip(action,column,top,bottom,weightTop,weightBottom){
-      const rect=playerRects[action][pose.row][column], im=images[action];
-      const width=height*rect[2]/rect[3];
-      const corner=(u,v,weight)=>{
-        const horizontal=(u-pivot.x)*width, vertical=(pivot.y-v)*height;
-        const point=[x+right[0]*horizontal+up[0]*vertical+footX*weight,
-          y+up[1]*vertical,z+right[2]*horizontal+up[2]*vertical+footZ*weight];
-        // A forward boot can extend below the picture's pivot. Bring it up to
-        // the floor along its viewing ray, preserving its exact screen position.
-        // Put the upright paper on the depth plane through the feet. This preserves
-        // its screen silhouette while giving a trunk the correct occlusion depth.
-        const axisX=-right[2],axisZ=right[0];
-        const rayDepth=(point[0]-eye[0])*axisX+(point[2]-eye[2])*axisZ;
-        const amount=toward*((x-eye[0])*axisX+(z-eye[2])*axisZ)/rayDepth;
-        for(let i=0;i<3;i++)point[i]=eye[i]+(point[i]-eye[i])*amount;
-        const floor=y+.025;
-        if(point[1]<floor){
-          const scale=(floor-eye[1])/(point[1]-eye[1]);
-          return [eye[0]+(point[0]-eye[0])*scale,floor,eye[2]+(point[2]-eye[2])*scale];
-        }
-        return point;
-      };
-      const vertices=[corner(0,top,weightTop),corner(1,top,weightTop),
-        corner(1,bottom,weightBottom),corner(0,bottom,weightBottom)];
-      if(!gl){
-        let tile=softwareTiles.get(rect);
-        if(!tile){tile=softwareTile(im,rect);softwareTiles.set(rect,tile);}
-        const part=[0,top*tile.height,tile.width,(bottom-top)*tile.height];
-        software.push({kind:'sprite',image:tile,r:part,v:vertices,d:project(x,y,z).d-(overlay?.002:0),opacity:alpha});
-        return;
+    const rect=playerRects[pose.action][pose.row][pose.column],im=images[pose.action];
+    const w=height*rect[2]/rect[3];
+    const [lr,lg,lb]=worldLight(x,z);heroTint[0]=lr;heroTint[1]=lg;heroTint[2]=lb;heroTint[3]=1;
+    const axisX=-right[2],axisZ=right[0],targetDepth=(x-eye[0])*axisX+(z-eye[2])*axisZ;
+    const corner=(u,v)=>{
+      const horizontal=(u-pivot.x)*w,vertical=(pivot.y-v)*height;
+      const point=[x+right[0]*horizontal+up[0]*vertical,y+up[1]*vertical,z+right[2]*horizontal+up[2]*vertical];
+      const rayDepth=(point[0]-eye[0])*axisX+(point[2]-eye[2])*axisZ;
+      const amount=targetDepth/rayDepth;
+      for(let i=0;i<3;i++)point[i]=eye[i]+(point[i]-eye[i])*amount;
+      const floor=y+.025;
+      if(point[1]<floor){
+        const scale=(floor-eye[1])/(point[1]-eye[1]);
+        return [eye[0]+(point[0]-eye[0])*scale,floor,eye[2]+(point[2]-eye[2])*scale];
       }
-      const u0=(rect[0]+.5)/im.width,u1=(rect[0]+rect[2]-.5)/im.width;
-      const v0=(rect[1]+top*rect[3]+(top===0?.5:0))/im.height;
-      const v1=(rect[1]+bottom*rect[3]-(bottom===1?.5:0))/im.height;
-      face(vertices,overlay?action+':over':action,tint,[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);
-    }
-    if(pose.action!=='walk'){
-      strip(pose.action,pose.column,0,pivot.y,0,0);
-      strip(pose.action,pose.column,pivot.y,1,0,0);
+      return point;
+    };
+    const vertices=[corner(0,0),corner(1,0),corner(1,1),corner(0,1)];
+    if(!gl){
+      let tile=softwareTiles.get(rect);
+      if(!tile){tile=softwareTile(im,rect);softwareTiles.set(rect,tile);}
+      software.push({kind:'sprite',image:tile,v:vertices,d:project(x,y,z).d,opacity:1});
       return;
     }
-    // Approaching the opponent: the staff winds up while the boots finish the step.
-    const upper=pose.windup===undefined?'walk':'attack';
-    strip(upper,pose.windup??pose.column,0,.59,0,0);
-    strip('walk',pose.column,.59,.73,0,1);
-    strip('walk',pose.column,.73,pivot.y,1,1);
-    strip('walk',pose.column,pivot.y,1,1,1);
+    const u0=(rect[0]+.5)/im.width,u1=(rect[0]+rect[2]-.5)/im.width;
+    const v0=(rect[1]+.5)/im.height,v1=(rect[1]+rect[3]-.5)/im.height;
+    face(vertices,pose.action,heroTint,[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);
   }
 
   function fixedProps(key,build){
@@ -417,7 +392,7 @@ const Render = (() => {
   }
   // Flatten the actual bark mesh into a small camera-facing cache on software
   // devices. Trunks retain their own depth entry while each crown sorts separately.
-  function cachedMesh(tree,x,y,z,building=false){
+  function cachedMesh(tree,x,y,z,building=false,opacity=1){
     const root=project(x,y,z),az=Math.atan2(eye[0]-x,eye[2]-z);
     const el=Math.atan2(eye[1]-y,Math.hypot(eye[0]-x,eye[2]-z));
     const key=[Math.round(az*6),Math.round(el*6),Math.round(camera.yaw*8),Landscape.features.sun].join(',');
@@ -446,9 +421,11 @@ const Render = (() => {
       }
       saved=tree.cache={key,tile,dx:(left-root.x)/root.k,dy:(top-root.y)/root.k,w:sw/root.k,h:sh/root.k};
     }
-    software.push({kind:'cachedMesh',saved,root,d:root.d});
+    software.push({kind:'cachedMesh',saved,root,d:root.d,opacity});
   }
-  function scenery(faces){
+  let activeFaded=null;
+  function scenery(faces,faded){
+    activeFaded=faded&&faded.size?faded:null;
     if(!gl){
       let scene=sceneryMeshes.get(faces);
       if(!scene){
@@ -461,9 +438,19 @@ const Render = (() => {
         sceneryMeshes.set(faces,scene);
       }
       for(const f of scene.other)face(f.v,f.mat,f.color,f.uv);
-      for(const [{x,z},house] of scene.houses){
-        const y=MeadowGround.height(x,z),p=project(x,y,z),pad=p.k*7;
-        if(p.d>.5&&p.x> -pad&&p.x<width+pad&&p.y> -pad&&p.y<height+pad)cachedMesh(house,x,y,z,true);
+      for(const [b,house] of scene.houses){
+        const {x,z}=b,y=MeadowGround.height(x,z),p=project(x,y,z),pad=p.k*10;
+        if(p.d>.5&&p.x> -pad&&p.x<width+pad&&p.y> -pad&&p.y<height+pad)cachedMesh(house,x,y,z,true,activeFaded?.has(b)?.38:1);
+      }
+      return;
+    }
+    if(activeFaded){
+      staticMeshes=null;
+      for(const f of faces){
+        const isFade=f.building&&activeFaded.has(f.building);
+        const mat=isFade?(f.mat==='structure'?'structureFade':'flatFade'):f.mat;
+        const col=isFade?[f.color[0],f.color[1],f.color[2],.38]:f.color;
+        face(f.v,mat,col,f.uv);
       }
       return;
     }
@@ -517,8 +504,9 @@ const Render = (() => {
     for(let j=0;j<h;j++){
       const z=(j+.5)/h*80-40;
       for(let i=0;i<w;i++){
-        const gain=MeadowGround.gain((i+.5)/w*80-40,z),n=(j*w+i)*4;
-        lit[n]*=gain;lit[n+1]*=gain;lit[n+2]*=gain;
+        const wx=(i+.5)/w*80-40,gain=MeadowGround.gain(wx,z),n=(j*w+i)*4;
+        const [dr,dg,db]=Landscape.lightTint(Landscape.dapple(wx,z));
+        lit[n]*=gain*dr;lit[n+1]*=gain*dg;lit[n+2]*=gain*db;
       }
     }
     softMaps={plain:new Uint32Array(bytes.buffer),lit:new Uint32Array(lit.buffer),w,h};
@@ -620,19 +608,18 @@ const Render = (() => {
     const sw=Math.min(im.width-sx,Math.ceil(Math.max(x0,x1,x2))-sx+1),sh=Math.min(im.height-sy,Math.ceil(Math.max(y0,y1,y2))-sy+1);
     if(sw>0&&sh>0)brush.drawImage(im,sx,sy,sw,sh,sx,sy,sw,sh);brush.restore();
   }
-  const overlayMats=['idle:over','walk:over','attack:over'];
   function finish(t){
     if(gl){
       gl.viewport(0,0,game.width,game.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       for(const [n,v] of [['eye',eye],['r',right],['u',up],['f',forward]])gl.uniform3fv(uniforms[n],v);
-      gl.uniform2f(uniforms.lens,2*focal/width,2*focal/height);gl.uniform1f(uniforms.clock,t%1000);gl.uniform1f(uniforms.fogOffset,lensDistance-12.2);
+      gl.uniform2f(uniforms.lens,2*focal/width,2*focal/height);gl.uniform1f(uniforms.clock,t%1000);gl.uniform1f(uniforms.fogOffset,lensDistance-16.0);
       const [lx,ly,lz]=Landscape.sun;gl.uniform3f(uniforms.crownLight,lx*right[0]+lz*right[2],ly,-lx*right[2]+lz*right[0]);
-      // Faded canopies and rocks come last and leave depth untouched so the traveler shows through.
-      for(const mat of ['land','structure','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack',...overlayMats,'canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
-        const rockFade=mat.startsWith('rockFade:')||mat==='propsFade',over=mat.endsWith(':over'),canopyMat=mat==='canopy'||mat==='canopyFade';
-        const texture=textures[mat==='canopyFade'?'canopy':mat==='propsFade'?'props':rockFade?mat.slice(9):over?mat.slice(0,-5):mat];
+      // Faded canopies, cottages and rocks come last and leave depth untouched so the traveler shows through.
+      for(const mat of ['land','structure','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
+        const rockFade=mat.startsWith('rockFade:')||mat==='propsFade',bldgFade=mat==='structureFade'||mat==='flatFade',canopyMat=mat==='canopy'||mat==='canopyFade';
+        const texture=textures[mat==='canopyFade'?'canopy':mat==='propsFade'?'props':mat==='structureFade'?'structure':mat==='flatFade'?'flat':rockFade?mat.slice(9):mat];
         const mode=mat==='land'?1:mat==='contact'?-1:canopyMat&&Landscape.features.sun?2:0;
-        gl.uniform1f(uniforms.land,mode);gl.depthMask(mat!=='contact'&&mat!=='canopyFade'&&!rockFade&&!over);
+        gl.uniform1f(uniforms.land,mode);gl.depthMask(mat!=='contact'&&mat!=='canopyFade'&&!rockFade&&!bldgFade);
         const mesh=mat==='land'?groundMesh:staticMeshes?.[mat];
         if(mesh||activeProps?.[mat]){
           gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -652,7 +639,7 @@ const Render = (() => {
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);software.sort((a,b)=>b.d-a.d);
     for(const item of software){
       if(item.kind==='cachedMesh'){
-        const {saved:s,root:p}=item;ctx.drawImage(s.tile,p.x+s.dx*p.k,p.y+s.dy*p.k,s.w*p.k,s.h*p.k);continue;
+        const {saved:s,root:p,opacity=1}=item;ctx.globalAlpha=opacity;ctx.drawImage(s.tile,p.x+s.dx*p.k,p.y+s.dy*p.k,s.w*p.k,s.h*p.k);ctx.globalAlpha=1;continue;
       }
       if(item.kind==='sprite'){
         const p=item.v.map(v=>project(...v)),r=item.r;

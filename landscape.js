@@ -18,8 +18,10 @@ const Landscape=(()=>{
     if(center?(a[0]-center[0])*nx+(a[1]-center[1])*ny+(a[2]-center[2])*nz<0:ny<0){
       nx=-nx;ny=-ny;nz=-nz;
     }
-    const k=.83+.25*diffuse(nx,ny,nz);
-    return {...face,color:face.color.map((n,i)=>i<3?n*k:n)};
+    const d=Math.max(0,Math.min(1,(diffuse(nx,ny,nz)+.35)/1.35));
+    const sr=.74+.32*d,sg=.78+.26*d,sb=.90+.06*d;
+    const mul=[sr,sg,sb];
+    return {...face,color:face.color.map((n,i)=>i<3?Math.min(1,n*mul[i]):n)};
   }
   // Bitmap relief is cached per sun direction for the painted rock and foliage.
   // Its rounded surface has an upward crown and a lip that turns away underneath.
@@ -36,5 +38,31 @@ const Landscape=(()=>{
     }
     c.putImageData(im,0,0);return out;
   }
-  return {features,sun,cast,diffuse,shade,lightTile};
+  function hash2(x,y){const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s);}
+  function noise2(x,y){
+    const ix=Math.floor(x),iy=Math.floor(y);let fx=x-ix,fy=y-iy;
+    fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
+    const a=hash2(ix,iy),b=hash2(ix+1,iy),c=hash2(ix,iy+1),d=hash2(ix+1,iy+1);
+    return (a+(b-a)*fx)+((c+(d-c)*fx)-(a+(b-a)*fx))*fy;
+  }
+  // World-space dappled light/shade (0 = cool canopy/cloud shade, 1 = warm sun).
+  function dapple(x,z){
+    if(!features.sun)return 1;
+    const n=.62*noise2(x*.11+3.1,z*.11-1.7)+.38*noise2(x*.27-5.4,z*.27+2.3);
+    const t=Math.max(0,Math.min(1,(n-.26)/.48));
+    return t*t*(3-2*t);
+  }
+  function lightTint(sunAmt){
+    // Warm sunlight vs cool blue-tinted shade (classic RO field contrast).
+    return [.76+.30*sunAmt,.81+.22*sunAmt,.92+.02*sunAmt];
+  }
+  function actorLight(x,z,canopyShade=0){
+    if(!features.sun)return [1,1,1];
+    const slope=typeof MeadowGround!=='undefined'?MeadowGround.gain(x,z):1;
+    const sunAmt=Math.max(0,Math.min(1,dapple(x,z)*(1-canopyShade*.55)));
+    const [r,g,b]=lightTint(sunAmt);
+    const s=.72+.28*Math.max(.65,Math.min(1.15,slope));
+    return [Math.min(1.08,r*s),Math.min(1.06,g*s),Math.min(1.04,b*s)];
+  }
+  return {features,sun,cast,diffuse,shade,lightTile,dapple,lightTint,actorLight};
 })();

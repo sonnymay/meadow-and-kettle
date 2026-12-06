@@ -20,7 +20,8 @@ const Meadow=(()=>{
   }
   function wallUv(cell){const a=cell/3+.001,b=(cell+1)/3-.001;return [[a,.004],[b,.004],[b,.996],[a,.996]];}
   function cottage(x,z,w,d,h,type='cottage'){
-    building={x,z};partCenter=[x,h*.5,z];
+    w*=1.6;d*=1.6;h*=1.6;
+    const b={x,z,w,d,h,type};building=b;partCenter=[x,h*.5,z];
     const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2,peak=h+w*.40;
     fixed([[x0,h,z1],[x1,h,z1],[x1,0,z1],[x0,0,z1]],'structure',[1,1,1,1],wallUv(0));
     fixed([[x1,h,z0],[x0,h,z0],[x0,0,z0],[x1,0,z0]],'structure',[.92,.93,.87,1],wallUv(1));
@@ -29,7 +30,7 @@ const Meadow=(()=>{
     for(const [edge,f] of [[x0-.28,1],[x1+.28,.84]])fixed([[x,peak+.03,z0-.30],[x,peak+.03,z1+.30],[edge,h-.10,z1+.30],[edge,h-.10,z0-.30]],'structure',[f,f*.98,f*.95,1],wallUv(2));
     box(x+w*.24,peak-.45,z-d*.25,.32,.95,.39,[.55,.43,.34,1]);
     partCenter=null;building=null;
-    houses.push({x,z,w,d,type});colliders.push({x,z,w:w/2+.18,d:d/2+.15});
+    houses.push(b);colliders.push({x,z,w:w/2+.18,d:d/2+.15});
   }
   cottage(8.7,-12.8,3.55,2.9,2.10);cottage(12.8,-17.5,3.0,2.6,2.35);cottage(4.3,-19.8,2.3,2.0,3.60,'mill');
   cottage(-10.4,-16.4,2.65,2.22,1.58);cottage(15.6,-10.6,2.4,2.1,1.85);
@@ -53,6 +54,10 @@ const Meadow=(()=>{
     }
   }
   fence(6,-9.5,5,true);fence(-13,-10,5,true);fence(5.1,2.4,5,true);fence(-12.5,10,4,true);
+  // Terraced embankment stone trim along the two raised meadow ledges.
+  const cliffRock=[.54,.50,.44,1];
+  for(let i=0;i<7;i++)box(-14.2+i*1.65,-.15,-8.55,1.55,.82,.42,cliffRock);
+  for(let i=0;i<6;i++)box(6.4+i*1.65,-.15,-11.35,1.55,.90,.42,cliffRock);
   function prop(name,x,z,h,block=true){
     props.push({name,x,z,h,flip:rnd()>.5,phase:rnd()*7});
     if(block||(['willow','peachtree'].includes(name)&&Math.abs(x)<16.5&&z>=-22.1&&z<=12.9))colliders.push({x,z,w:name==='stone'?h*.55:.40,d:name==='stone'?h*.47:.43});
@@ -90,12 +95,20 @@ const Meadow=(()=>{
   function route(start,requested){
     const dest=valid(requested.x,requested.z)?{x:requested.x,z:requested.z}:pos(nearest(requested.x,requested.z));
     if(sight(start,dest))return [dest];
-    const a=nearest(start.x,start.z),b=nearest(dest.x,dest.z),prev=new Int32Array(grid.length);prev.fill(-1);prev[a]=a;
-    const queue=[a];let head=0;
-    while(head<queue.length&&prev[b]===-1){
-      const id=queue[head++];for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
-        const xx=id%NX+dx,zz=Math.floor(id/NX)+dz;if(xx<0||xx>=NX||zz<0||zz>=NZ)continue;
-        const j=zz*NX+xx;if(!grid[j]||prev[j]!==-1||dx&&dz&&(!grid[id+dx]||!grid[id+dz*NX]))continue;prev[j]=id;queue.push(j);
+    const a=nearest(start.x,start.z),b=nearest(dest.x,dest.z);
+    const prev=new Int32Array(grid.length),gScore=new Float32Array(grid.length),closed=new Uint8Array(grid.length);
+    prev.fill(-1);gScore.fill(Infinity);prev[a]=a;gScore[a]=0;
+    const bx=b%NX,bz=Math.floor(b/NX),dirs=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,Math.SQRT2],[1,-1,Math.SQRT2],[-1,1,Math.SQRT2],[-1,-1,Math.SQRT2]];
+    const heap=[[Math.hypot(a%NX-bx,Math.floor(a/NX)-bz),a]];
+    const push=n=>{let i=heap.push(n)-1;while(i>0){const p=(i-1)>>1;if(heap[p][0]<=heap[i][0])break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p;}};
+    const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){let l=i*2+1,r=l+1,s=i;if(l<heap.length&&heap[l][0]<heap[s][0])s=l;if(r<heap.length&&heap[r][0]<heap[s][0])s=r;if(s===i)break;[heap[i],heap[s]]=[heap[s],heap[i]];i=s;}}return top[1];};
+    while(heap.length){
+      const id=pop();if(id===b)break;if(closed[id])continue;closed[id]=1;
+      const ix=id%NX,iz=Math.floor(id/NX),g0=gScore[id];
+      for(const [dx,dz,step] of dirs){
+        const xx=ix+dx,zz=iz+dz;if(xx<0||xx>=NX||zz<0||zz>=NZ)continue;
+        const j=zz*NX+xx;if(!grid[j]||closed[j]||dx&&dz&&(!grid[id+dx]||!grid[id+dz*NX]))continue;
+        const ng=g0+step;if(ng<gScore[j]){gScore[j]=ng;prev[j]=id;push([ng+Math.hypot(xx-bx,zz-bz),j]);}
       }
     }
     if(prev[b]===-1)return [];
@@ -126,8 +139,21 @@ const Meadow=(()=>{
   });
   const litStructures=structures.map(f=>Landscape.shade(f,f.center));
   const elevatedLit=elevatedStructures.map((f,i)=>({...f,color:litStructures[i].color}));
+  const treeList=props.filter(p=>p.name!=='stone');
+  function treeShade(x,z){
+    if(!Landscape.features.sun)return 0;
+    const [cx,cz]=Landscape.cast;
+    let s=0;
+    for(const t of treeList){
+      const sx=t.x+cx*t.h*.26,sz=t.z+cz*t.h*.26,r=t.h*.44;
+      const d=Math.hypot(x-sx,z-sz);
+      if(d<r){const v=1-d/r;if(v>s)s=v;}
+    }
+    return Math.min(1,s*1.2);
+  }
   function drawBases(p,base){
-    R.shadow(p.x,base,p.z,p.h*.22,p.h*.12,.66,p.h*.46,true);
+    if(p.name==='stone')R.shadow(p.x,base,p.z,p.h*.34,p.h*.22,.68,p.h*.45,true);
+    else R.shadow(p.x,base,p.z,p.h*.36,p.h*.24,.78,p.h*.65,true);
     if(p.name!=='stone'&&Landscape.features.trees)Trees.trunk(p,base);
   }
   // Stage 3 decorative props, scattered once from the ground region map (needs the
@@ -140,19 +166,26 @@ const Meadow=(()=>{
     const [rx,rz,opacity,reach,base]=q.shadow;
     R.shadow(q.x,MeadowGround.height(q.x,q.z),q.z,rx,rz,opacity,reach,base);
   }
+  const fadedHouses=new Set();
   function draw(t,hero){
     const flags=Landscape.features,showProps=flags.props&&decorations();
     R.terrain();
-    R.scenery(Landscape.features.hills?(Landscape.features.sun?elevatedLit:elevatedStructures):(Landscape.features.sun?litStructures:structures));
+    const hp=R.project(hero.x,1,hero.z);
+    fadedHouses.clear();
+    for(const b of houses){
+      const by=MeadowGround.height(b.x,b.z),bp=R.project(b.x,by+b.h*.5,b.z);
+      if(bp.d<hp.d&&Math.abs(bp.x-hp.x)<bp.k*(b.w*.62)&&Math.abs(bp.y-hp.y)<bp.k*(b.h*.85))fadedHouses.add(b);
+    }
+    R.scenery(Landscape.features.hills?(Landscape.features.sun?elevatedLit:elevatedStructures):(Landscape.features.sun?litStructures:structures),fadedHouses);
     if(R.gpu){
-      // Prop shadows never move (world-space sun), so they join the trees' static batch.
+      // Prop and cottage shadows never move (world-space sun), so they join the static batch.
       const key=Number(flags.sun)*4+Number(flags.trees)*2+Number(flags.hills)+Number(!!showProps)*8;
       R.fixedProps(key,()=>{
+        for(const b of houses)R.shadow(b.x,MeadowGround.height(b.x,b.z),b.z,b.w*.64,b.d*.54,.72,b.h*.42,true);
         for(const p of props)drawBases(p,MeadowGround.height(p.x,p.z));
         if(showProps)for(const q of decor.list)decorShadow(q);
       });
     }
-    const hp=R.project(hero.x,1,hero.z);
     for(const p of props){
       if(Math.hypot(p.x-hero.x,p.z-hero.z)>42)continue;
       const base=MeadowGround.height(p.x,p.z),pp=R.project(p.x,base+1,p.z);
@@ -169,11 +202,11 @@ const Meadow=(()=>{
     if(showProps)R.props(decor.list,hero,surface(hero.x,hero.z),t,decorShadow);
     for(const p of flowers)if(Math.abs(p.x-hero.x)<20&&Math.abs(p.z-hero.z)<26)R.sprite(p.name,p.x,MeadowGround.height(p.x,p.z),p.z,p.h,{lean:Math.sin(p.phase+t*1.5)*.026});
     // Working sails occupy a vertical plane in front of the mill tower.
-    const cx=4.3,cy=3.74+MeadowGround.height(4.3,-19.8),cz=-18.70;
+    const cx=4.3,cy=5.85+MeadowGround.height(4.3,-19.8),cz=-18.08;
     for(let j=0;j<4;j++){const a=t*.26+j*Math.PI/2;
       const point=(rad,side)=>[cx+Math.sin(a)*rad+Math.cos(a)*side,cy+Math.cos(a)*rad-Math.sin(a)*side,cz];
-      R.face([point(.15,-.045),point(2.0,-.045),point(2.0,.045),point(.15,.045)],'flat',wood);
-      R.face([point(.62,.01),point(1.95,.01),point(1.93,.38),point(.68,.20)],'flat',[.94,.84,.61,1]);
+      R.face([point(.20,-.065),point(2.85,-.065),point(2.85,.065),point(.20,.065)],'flat',wood);
+      R.face([point(.85,.015),point(2.75,.015),point(2.72,.52),point(.92,.28)],'flat',[.94,.84,.61,1]);
     }
     // Narrow glints drift downstream along the actual watercourse, each at its own
     // pace, meandering slightly across the current and twinkling in and out.
@@ -194,5 +227,5 @@ const Meadow=(()=>{
   const glintCount=44;
   const glints=Array.from({length:glintCount},()=>[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]);
   const glintColors=Array.from({length:glintCount},()=>[.85,.94,.83,.5]);
-  return {draw,route,valid,surface,zone,ring,river,bridgeZ,decorations};
+  return {draw,route,valid,surface,zone,ring,river,bridgeZ,decorations,treeShade};
 })();

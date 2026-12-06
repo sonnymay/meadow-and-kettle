@@ -15,15 +15,19 @@ const MeadowGround=(()=>{
     // The original bridge lands on level abutments on both sides of the channel.
     const ends=Math.abs(Math.abs(z-bridgeZ)-2.45);
     const abutment=1-(1-smooth(1.35,3.0,Math.abs(x-3)))*(1-smooth(.85,1.8,ends));
+    // Two RO-style terraced meadow ledges with gentle access ramps.
+    const orchardPlateau=smooth(-3.2,-5.0,x)*smooth(-7.8,-9.6,z);
+    const millPlateau=smooth(4.8,6.8,x)*smooth(-10.5,-12.5,z);
+    const ledges=(orchardPlateau*1.15+millPlateau*1.25)*smooth(2.0,4.2,distance);
     const edge=1-smooth(30,38,Math.max(Math.abs(x),Math.abs(z)));
-    return (rolls*smooth(1.6,4.6,distance)+bed)*abutment*edge;
+    return ((rolls*smooth(1.6,4.6,distance)+bed)*abutment+ledges)*edge;
   }
   for(let j=0;j<size;j++)for(let i=0;i<size;i++)heights[j*size+i]=shape(i*step-half,j*step-half);
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
     const n=j*size+i;
     const dx=(heights[j*size+Math.min(size-1,i+1)]-heights[j*size+Math.max(0,i-1)])/(2*step);
     const dz=(heights[Math.min(size-1,j+1)*size+i]-heights[Math.max(0,j-1)*size+i])/(2*step);
-    gains[n]=.98+1.12*(Landscape.diffuse(-dx,1,-dz)-Landscape.sun[1]);
+    gains[n]=Math.max(.64,Math.min(1.18,.96+1.55*(Landscape.diffuse(-dx,1,-dz)-Landscape.sun[1])));
   }
   function sample(field,x,z){
     const xx=Math.max(0,Math.min(size-1,(x+half)/step)),zz=Math.max(0,Math.min(size-1,(z+half)/step));
