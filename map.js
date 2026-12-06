@@ -5,17 +5,19 @@ const Meadow=(()=>{
   const surface=MeadowGround.surface;
   let seed=938169;function rnd(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
   const props=[],flowers=[],colliders=[],houses=[],fences=[],structures=[];
-  const wood=[.51,.32,.17,1],gold=[.73,.51,.29,1],shade=[.40,.256,.15,1],cream=[.90,.79,.58,1];
+  const wood=[.95,.92,.86,1],gold=[1,1,.96,1],cream=[1,1,.98,1];
+  const woodUv=(band,u0=.004,u1=.996)=>{const v0=band*.25+.004,v1=(band+1)*.25-.004;return [[u0,v0],[u1,v0],[u1,v1],[u0,v1]];};
   let partCenter,building;
-  function fixed(v,mat='flat',color=cream,uv){structures.push({v,mat,color,uv,center:partCenter,building});}
-  function box(x,y,z,w,h,d,col=wood,assign=fixed){
+  function fixed(v,mat='wood',color=cream,uv){structures.push({v,mat,color,uv,center:partCenter,building});}
+  function box(x,y,z,w,h,d,col=wood,assign=fixed,band=0){
     const previous=partCenter;partCenter=[x,y+h/2,z];
     const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2,y1=y+h;
-    const darker=[col[0]*.80,col[1]*.77,col[2]*.78,col[3]],lit=[Math.min(1,col[0]*1.14),Math.min(1,col[1]*1.13),col[2]*1.08,col[3]];
-    assign([[x0,y1,z1],[x1,y1,z1],[x1,y,z1],[x0,y,z1]],'flat',col);
-    assign([[x0,y1,z0],[x1,y1,z0],[x1,y,z0],[x0,y,z0]],'flat',darker);
-    for(const a of [x0,x1])assign([[a,y1,z1],[a,y1,z0],[a,y,z0],[a,y,z1]],'flat',darker);
-    assign([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],'flat',lit);
+    const darker=[col[0]*.84,col[1]*.82,col[2]*.84,col[3]],lit=[Math.min(1,col[0]*1.08),Math.min(1,col[1]*1.07),col[2]*1.04,col[3]];
+    const uv=woodUv(band);
+    assign([[x0,y1,z1],[x1,y1,z1],[x1,y,z1],[x0,y,z1]],'wood',col,uv);
+    assign([[x0,y1,z0],[x1,y1,z0],[x1,y,z0],[x0,y,z0]],'wood',darker,uv);
+    for(const a of [x0,x1])assign([[a,y1,z1],[a,y1,z0],[a,y,z0],[a,y,z1]],'wood',darker,uv);
+    assign([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],'wood',lit,uv);
     partCenter=previous;
   }
   function wallUv(cell){const a=cell/3+.001,b=(cell+1)/3-.001;return [[a,.004],[b,.004],[b,.996],[a,.996]];}
@@ -26,9 +28,15 @@ const Meadow=(()=>{
     fixed([[x0,h,z1],[x1,h,z1],[x1,0,z1],[x0,0,z1]],'structure',[1,1,1,1],wallUv(0));
     fixed([[x1,h,z0],[x0,h,z0],[x0,0,z0],[x1,0,z0]],'structure',[.92,.93,.87,1],wallUv(1));
     for(const [a,bright] of [[x0,.84],[x1,.96]])fixed([[a,h,z0],[a,h,z1],[a,0,z1],[a,0,z0]],'structure',[bright,bright,bright,1],wallUv(1));
-    for(const end of [z0,z1]){fixed([[x0,h,end],[x1,h,end],[x,peak,end]],'flat',cream);box(x,h,end,.13,peak-h,.10,wood);}
+    const gableUv=[[.004,.496],[.996,.496],[.5,.254]];
+    for(const end of [z0,z1]){fixed([[x0,h,end],[x1,h,end],[x,peak,end]],'wood',cream,gableUv);box(x,h,end,.14,peak-h,.11,wood,fixed,0);}
     for(const [edge,f] of [[x0-.28,1],[x1+.28,.84]])fixed([[x,peak+.03,z0-.30],[x,peak+.03,z1+.30],[edge,h-.10,z1+.30],[edge,h-.10,z0-.30]],'structure',[f,f*.98,f*.95,1],wallUv(2));
-    box(x+w*.24,peak-.45,z-d*.25,.32,.95,.39,[.55,.43,.34,1]);
+    // Roof ridge beam, eaves fascia trim, stone chimney, and front doorway step.
+    box(x,peak-.02,z,.18,.14,d+.64,wood,fixed,0);
+    box(x0-.28,h-.16,z,.12,.14,d+.62,wood,fixed,0);
+    box(x1+.28,h-.16,z,.12,.14,d+.62,wood,fixed,0);
+    box(x+w*.24,peak-.45,z-d*.25,.36,1.02,.42,cream,fixed,2);
+    if(type==='cottage')box(x,0,z1+.26,w*.32,.14,.50,cream,fixed,2);
     partCenter=null;building=null;
     houses.push(b);colliders.push({x,z,w:w/2+.18,d:d/2+.15});
   }
@@ -41,8 +49,8 @@ const Meadow=(()=>{
     for(let i=0;i<5;i++){
       const z=bridgeZ-2.36+i*1.18,y=surface(bridgeX,z);box(x,y-.12,z,.15,1.00,.16,wood);box(x,y+.86,z,.18,.08,.19,gold);
       if(i<4){const zz=z+1.18,yy=surface(bridgeX,zz);for(const off of [.42,.75]){
-        fixed([[x,y+off+.08,z],[x,yy+off+.08,zz],[x,yy+off-.035,zz],[x,y+off-.035,z]],'flat',gold);
-        fixed([[x-.045,y+off+.08,z],[x+.045,y+off+.08,z],[x+.045,yy+off+.08,zz],[x-.045,yy+off+.08,zz]],'flat',wood);
+        fixed([[x,y+off+.08,z],[x,yy+off+.08,zz],[x,yy+off-.035,zz],[x,y+off-.035,z]],'wood',gold,woodUv(0));
+        fixed([[x-.045,y+off+.08,z],[x+.045,y+off+.08,z],[x+.045,yy+off+.08,zz],[x-.045,yy+off+.08,zz]],'wood',wood,woodUv(0));
       }}
     }
   }
@@ -196,7 +204,11 @@ const Meadow=(()=>{
       // Prop and cottage shadows never move (world-space sun), so they join the static batch.
       const key=Number(flags.sun)*4+Number(flags.trees)*2+Number(flags.hills)+Number(!!showProps)*8;
       R.fixedProps(key,()=>{
-        for(const b of houses)R.shadow(b.x,MeadowGround.height(b.x,b.z),b.z,b.w*.64,b.d*.54,.72,b.h*.42,true);
+        for(const b of houses){
+          const by=MeadowGround.height(b.x,b.z);
+          R.shadow(b.x,by,b.z,b.w*.64,b.d*.54,.72,b.h*.42,true);
+          R.shadow(b.x,by,b.z,b.w*.58,b.d*.58,.86,.10,true);
+        }
         for(const p of props)drawBases(p,MeadowGround.height(p.x,p.z));
         if(showProps)for(const q of decor.list)decorShadow(q);
       });
@@ -218,29 +230,12 @@ const Meadow=(()=>{
     for(const p of flowers)if(Math.abs(p.x-hero.x)<20&&Math.abs(p.z-hero.z)<26)R.sprite(p.name,p.x,MeadowGround.height(p.x,p.z),p.z,p.h,{lean:Math.sin(p.phase+t*1.5)*.026});
     // Working sails occupy a vertical plane in front of the mill tower.
     const cx=4.3,cy=5.85+MeadowGround.height(4.3,-19.8),cz=-18.08;
+    const sparUv=woodUv(0),sailUv=woodUv(3);
     for(let j=0;j<4;j++){const a=t*.26+j*Math.PI/2;
       const point=(rad,side)=>[cx+Math.sin(a)*rad+Math.cos(a)*side,cy+Math.cos(a)*rad-Math.sin(a)*side,cz];
-      R.face([point(.20,-.065),point(2.85,-.065),point(2.85,.065),point(.20,.065)],'flat',wood);
-      R.face([point(.85,.015),point(2.75,.015),point(2.72,.52),point(.92,.28)],'flat',[.94,.84,.61,1]);
-    }
-    // Narrow glints drift downstream along the actual watercourse, each at its own
-    // pace, meandering slightly across the current and twinkling in and out.
-    // Vertex and color arrays are allocated once and rewritten in place.
-    for(let i=0;i<glintCount;i++){
-      const g=glints[i],c=glintColors[i];
-      const x=((i*7.17+t*(.22+.035*(i%5)))%40+40)%40-20;
-      const z=river(x)+Math.sin(i*4.6)*1.05+Math.sin(t*.37+i*2.3)*.07,y=MeadowGround.height(x,z)+.032;
-      const tw=Math.sin(t*(1.1+.13*(i%7))+i*1.9),w=.09+.13*(.5+.5*tw);
-      g[0][0]=x-w;g[0][1]=y;g[0][2]=z;
-      g[1][0]=x+w*.1;g[1][1]=y;g[1][2]=z-.034;
-      g[2][0]=x+w;g[2][1]=y;g[2][2]=z;
-      g[3][0]=x+w*.1;g[3][1]=y;g[3][2]=z+.032;
-      c[3]=.3+.4*Math.max(0,tw)**2+.05*Math.sin(t*2.7+i);
-      R.face(g,'flat',c);
+      R.face([point(.20,-.065),point(2.85,-.065),point(2.85,.065),point(.20,.065)],'wood',wood,sparUv);
+      R.face([point(.85,.015),point(2.75,.015),point(2.72,.52),point(.92,.28)],'wood',cream,sailUv);
     }
   }
-  const glintCount=44;
-  const glints=Array.from({length:glintCount},()=>[[0,0,0],[0,0,0],[0,0,0],[0,0,0]]);
-  const glintColors=Array.from({length:glintCount},()=>[.85,.94,.83,.5]);
   return {draw,route,valid,surface,zone,ring,river,bridgeZ,decorations,treeShade};
 })();

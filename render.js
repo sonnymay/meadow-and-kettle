@@ -59,14 +59,20 @@ const Render = (() => {
   // grass, flowered grass, dirt path or riverbank mud; the tiles repeat at high frequency for detail.
   // Painted river water is kept as is. Vertex tint (hill and sun shading), sparkle and fog are unchanged.
   const fragment='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n'+
-    'uniform sampler2D img,regions,grassA,grassB,dirt,flowered,mud;uniform float land,clock,tiles;uniform vec3 crownLight;varying vec2 tex;varying vec4 tint;varying float depth;'+
+    'uniform sampler2D img,regions,grassA,grassB,dirt,flowered,mud,water;uniform float land,clock,tiles;uniform vec3 crownLight;varying vec2 tex;varying vec4 tint;varying float depth;'+
     'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}'+
     'float noise(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}'+
     'void main(){vec4 c=texture2D(img,tex);'+
     'if(land==1.&&tiles==1.){vec4 r=texture2D(regions,tex);vec2 t=tex*'+GroundTiles.scale.toFixed(4)+';'+
     'vec3 g=mix(texture2D(grassA,t).rgb,texture2D(grassB,t+vec2(.37,.61)).rgb,smoothstep(.3,.7,noise(tex*'+GroundTiles.cells.toFixed(4)+')));'+
-    'g=mix(g,texture2D(flowered,t).rgb,r.b);g=mix(g,texture2D(dirt,t).rgb,r.r);g=mix(g,texture2D(mud,t).rgb,r.g);c.rgb=mix(g,c.rgb,r.a);}'+
-    'c*=tint;if(c.a<.11 && land>=0.)discard;if(land==2.){vec2 n=(fract(tex*vec2(4.,2.))-.5)*vec2(1.74,-1.70);float nz=sqrt(max(.04,1.-dot(n,n)));c.rgb*=.88+.30*dot(vec3(n,nz),crownLight);}if(land==1.){float x=tex.x*80.-40.;float z=tex.y*80.-40.;float dn=.62*noise(vec2(x*.11+3.1,z*.11-1.7))+.38*noise(vec2(x*.27-5.4,z*.27+2.3));float sa=smoothstep(.26,.74,dn);c.rgb*=mix(vec3(.76,.81,.92),vec3(1.06,1.03,.94),sa);float edge=abs(z-(-4.2+2.3*sin((x+3.)*.12)));if(edge<1.32){float a=sin(z*32.+sin(x*4.+clock*.8)+clock*1.45)*.5+.5;float b=sin(x*8.+z*5.-clock*.66)*.5+.5;c.rgb+=vec3(.13,.16,.14)*smoothstep(.78,.98,a*b);}}if(land>=0.)c.rgb=mix(c.rgb,vec3(.68,.79,.80),smoothstep(42.,92.,depth)*.26);gl_FragColor=c;}';
+    'g=mix(g,texture2D(flowered,t).rgb,r.b);g=mix(g,texture2D(dirt,t).rgb,r.r);g=mix(g,texture2D(mud,t).rgb,r.g);'+
+    'float wx=tex.x*80.-40.,wz=tex.y*80.-40.;float edge=abs(wz-(-4.2+2.3*sin((wx+3.)*.12)));'+
+    'vec2 wt1=tex*15.+vec2(clock*.045,sin(clock*.4+wx*.25)*.012);vec2 wt2=tex*22.+vec2(clock*.078,-clock*.026);'+
+    'vec3 wcol=mix(texture2D(water,wt1).rgb,texture2D(water,wt2).rgb,.45);'+
+    'float deep=1.-smoothstep(.0,1.45,edge);wcol*=mix(vec3(1.06,1.08,1.04),vec3(.62,.76,.88),deep);'+
+    'float fn=noise(vec2(wx*2.4+clock*.55,wz*2.4-clock*.35));float foam=smoothstep(.08,.36,r.a)*(1.-smoothstep(.45,.88,r.a))*smoothstep(.35,.72,fn);'+
+    'wcol=mix(wcol,vec3(.92,.96,.94),foam*.65);c.rgb=mix(g,wcol,r.a);}'+
+    'c*=tint;if(c.a<.11 && land>=0.)discard;if(land==2.){vec2 n=(fract(tex*vec2(4.,2.))-.5)*vec2(1.74,-1.70);float nz=sqrt(max(.04,1.-dot(n,n)));c.rgb*=.88+.30*dot(vec3(n,nz),crownLight);}if(land==1.){float x=tex.x*80.-40.;float z=tex.y*80.-40.;float dn=.62*noise(vec2(x*.11+3.1,z*.11-1.7))+.38*noise(vec2(x*.27-5.4,z*.27+2.3));float sa=smoothstep(.26,.74,dn);c.rgb*=mix(vec3(.76,.81,.92),vec3(1.06,1.03,.94),sa);}if(land>=0.)c.rgb=mix(c.rgb,vec3(.68,.79,.80),smoothstep(42.,92.,depth)*.26);gl_FragColor=c;}';
   function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
   let attributes;
   function bindGeometry(handle){
@@ -97,7 +103,7 @@ const Render = (() => {
     bindGeometry(buffer);
     uniforms=Object.fromEntries(['eye','r','u','f','lens','land','clock','fogOffset','crownLight','tiles'].map(n=>[n,gl.getUniformLocation(program,n)]));
     // Ground tile samplers live on texture units 1-6; everything else keeps using unit 0.
-    ['regions','grassA','grassB','dirt','flowered','mud'].forEach((n,i)=>gl.uniform1i(gl.getUniformLocation(program,n),i+1));
+    ['regions','grassA','grassB','dirt','flowered','mud','water'].forEach((n,i)=>gl.uniform1i(gl.getUniformLocation(program,n),i+1));
     gl.uniform1f(uniforms.tiles,0);
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   }
@@ -113,7 +119,7 @@ const Render = (() => {
     return tile;
   }
   async function init(){
-    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',cliff:'cliff.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
+    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',cliff:'cliff.webp',wood:'wood.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
     for(const [action,meta] of Object.entries(PlayerAnimation.actions))sources[action]=meta.file;
     await Promise.all(Object.entries(sources).map(async ([n,file])=>{
       const im=new Image();im.src='art/'+file;await im.decode();images[n]=im;
@@ -159,7 +165,7 @@ const Render = (() => {
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,size,size,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    ['grassA','grassB','dirt','flowered','mud'].forEach((name,i)=>{
+    ['grassA','grassB','dirt','flowered','mud','water'].forEach((name,i)=>{
       const im=groundTiles.images[name];
       gl.activeTexture(gl.TEXTURE2+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
@@ -414,7 +420,7 @@ const Render = (() => {
           brush.fillStyle='rgb('+f.color.slice(0,3).map(n=>Math.round(n*255)).join(',')+')';
           brush.beginPath();points.forEach((p,i)=>brush[i?'lineTo':'moveTo'](p.x,p.y));brush.closePath();brush.fill();
         }else{
-          const tex=building?images.structure:barkTexture(Landscape.features.sun?f.lit:f.color);
+          const tex=f.mat==='wood'?images.wood:f.mat==='cliff'?images.cliff:building?images.structure:barkTexture(Landscape.features.sun?f.lit:f.color);
           const coords=f.uv||uv;
           for(let i=1;i<points.length-1;i++)softwareTri(tex,[points[0],points[i],points[i+1]],[coords[0],coords[i],coords[i+1]],brush);
         }
@@ -448,7 +454,7 @@ const Render = (() => {
       staticMeshes=null;
       for(const f of faces){
         const isFade=f.building&&activeFaded.has(f.building);
-        const mat=isFade?(f.mat==='structure'?'structureFade':'flatFade'):f.mat;
+        const mat=isFade?(f.mat==='structure'?'structureFade':f.mat==='wood'?'woodFade':'flatFade'):f.mat;
         const col=isFade?[f.color[0],f.color[1],f.color[2],.38]:f.color;
         face(f.v,mat,col,f.uv);
       }
@@ -615,9 +621,9 @@ const Render = (() => {
       gl.uniform2f(uniforms.lens,2*focal/width,2*focal/height);gl.uniform1f(uniforms.clock,t%1000);gl.uniform1f(uniforms.fogOffset,lensDistance-16.0);
       const [lx,ly,lz]=Landscape.sun;gl.uniform3f(uniforms.crownLight,lx*right[0]+lz*right[2],ly,-lx*right[2]+lz*right[0]);
       // Faded canopies, cottages and rocks come last and leave depth untouched so the traveler shows through.
-      for(const mat of ['land','structure','cliff','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
-        const rockFade=mat.startsWith('rockFade:')||mat==='propsFade',bldgFade=mat==='structureFade'||mat==='flatFade',canopyMat=mat==='canopy'||mat==='canopyFade';
-        const texture=textures[mat==='canopyFade'?'canopy':mat==='propsFade'?'props':mat==='structureFade'?'structure':mat==='flatFade'?'flat':rockFade?mat.slice(9):mat];
+      for(const mat of ['land','structure','cliff','wood','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','woodFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
+        const rockFade=mat.startsWith('rockFade:')||mat==='propsFade',bldgFade=mat==='structureFade'||mat==='woodFade'||mat==='flatFade',canopyMat=mat==='canopy'||mat==='canopyFade';
+        const texture=textures[mat==='canopyFade'?'canopy':mat==='propsFade'?'props':mat==='structureFade'?'structure':mat==='woodFade'?'wood':mat==='flatFade'?'flat':rockFade?mat.slice(9):mat];
         const mode=mat==='land'?1:mat==='contact'?-1:canopyMat&&Landscape.features.sun?2:0;
         gl.uniform1f(uniforms.land,mode);gl.depthMask(mat!=='contact'&&mat!=='canopyFade'&&!rockFade&&!bldgFade);
         const mesh=mat==='land'?groundMesh:staticMeshes?.[mat];

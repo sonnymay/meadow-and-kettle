@@ -4,7 +4,7 @@
 // regions decide where each tile goes, and the river water is still taken
 // straight from the painting. Everything here runs once at load.
 const GroundTiles=(()=>{
-  const files={grassA:'grass-a.webp',grassB:'grass-b.webp',dirt:'dirt.webp',flowered:'flowered.webp',mud:'mud.webp'};
+  const files={grassA:'grass-a.webp',grassB:'grass-b.webp',dirt:'dirt.webp',flowered:'flowered.webp',mud:'mud.webp',water:'water.webp'};
   const span=80;      // world units covered by land.webp
   const repeat=5;     // world units per tile repeat
   const variant=7;    // world units per grass-a / grass-b noise cell
@@ -58,7 +58,7 @@ const GroundTiles=(()=>{
     }
     // No flower regions are painted, so the lighter mottled grass patches become flowers.
     const light=blur(lum,12),sorted=light.slice().sort(),lo=sorted[n*.70|0],hi=sorted[n*.88|0];
-    const clear=blur(busy,8),soft=blur(dirt,2),bank=blur(mud,1),river=blur(water,1);
+    const clear=blur(busy,8),soft=blur(dirt,4),bank=blur(mud,1),river=blur(water,1);
     const data=new Uint8Array(n*4),variants=new Float32Array(n),cells=span/variant;
     for(let i=0;i<n;i++){
       data[4*i]=soft[i]*255+.5;
@@ -95,7 +95,7 @@ const GroundTiles=(()=>{
       c.imageSmoothingQuality='high';c.drawImage(tiles[key],0,0,tp,tp);
       pixels[key]=c.getImageData(0,0,tp,tp).data;
     }
-    const {grassA,grassB,dirt,flowered,mud}=pixels,{size,data,variants}=map;
+    const {grassA,grassB,dirt,flowered,mud,water}=pixels,{size,data,variants}=map;
     const out=new Uint8ClampedArray(w*h*4),bx=Math.round(.37*tp),by=Math.round(.61*tp);
     const weights=new Float32Array(5);
     for(let j=0;j<h;j++){
@@ -112,7 +112,7 @@ const GroundTiles=(()=>{
           g+=(flowered[t+ch]-g)*weights[2];
           g+=(dirt[t+ch]-g)*weights[0];
           g+=(mud[t+ch]-g)*weights[1];
-          out[n+ch]=g+(landBytes[n+ch]-g)*weights[3];
+          out[n+ch]=g+(water[t+ch]-g)*weights[3];
         }
         out[n+3]=255;
       }
