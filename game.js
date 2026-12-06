@@ -3,8 +3,8 @@
   const el=id=>document.getElementById(id),R=Render,M=Meadow;
   const world=el('world'),marks=el('marks'),journal=el('journal'),live=el('live');
   const saveKey='meadow-and-kettle-v1',now=MotionDebug.now,clamp=(n,a,b)=>Math.min(b,Math.max(a,n)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-  // Locked 1:1 to existing 60px walk sheet (stride = 0.72 world units -> ~2.43 cycles/s, ~19.4 fps).
-  const pathSpeed=1.75,keySpeed=1.65;
+  // Locked 1:1 to chibi walk sheet (89.5px two-step stride = 1.074 world units -> 2.00 cycles/s = 16.0 fps path, 14.9 fps keys).
+  const pathSpeed=2.15,keySpeed=2.00;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const kinds={berry:{title:'Blueberry Puff',hp:9,xp:8,h:.96},peach:{title:'Peachling',hp:12,xp:11,h:1.03},acorn:{title:'Acorn Pip',hp:11,xp:10,h:.85}};
   const homes=[['berry',-.95,5.9],['berry',-5.9,2.3],['acorn',4.5,4.25],['berry',-7.2,9.2],['peach',-3.8,-10.8],['peach',-9.4,-11.25],['acorn',6.8,-8.6],['peach',.5,-15.6],['acorn',10,-17.5]];

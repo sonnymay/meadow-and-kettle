@@ -15,7 +15,7 @@ const PlayerAnimation = (() => {
   const fullHeight = 2.56;
   const pixelsPerUnit = 100;
   const paintedScale = 1.20;
-  const stride = 60 * paintedScale / pixelsPerUnit; // 0.72 world units: exact 60px two-step stride in player-walk.webp.
+  const stride = 89.5 * paintedScale / pixelsPerUnit; // 1.074 world units: measured 89.5px two-step stride (44.75px/step) in chibi player-walk.webp.
   const hitColumn = 2;
 
   function facing(dx, dz, cameraYaw) {
