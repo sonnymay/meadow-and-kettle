@@ -113,7 +113,7 @@ const Render = (() => {
     return tile;
   }
   async function init(){
-    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
+    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',cliff:'cliff.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
     for(const [action,meta] of Object.entries(PlayerAnimation.actions))sources[action]=meta.file;
     await Promise.all(Object.entries(sources).map(async ([n,file])=>{
       const im=new Image();im.src='art/'+file;await im.decode();images[n]=im;
@@ -615,7 +615,7 @@ const Render = (() => {
       gl.uniform2f(uniforms.lens,2*focal/width,2*focal/height);gl.uniform1f(uniforms.clock,t%1000);gl.uniform1f(uniforms.fogOffset,lensDistance-16.0);
       const [lx,ly,lz]=Landscape.sun;gl.uniform3f(uniforms.crownLight,lx*right[0]+lz*right[2],ly,-lx*right[2]+lz*right[0]);
       // Faded canopies, cottages and rocks come last and leave depth untouched so the traveler shows through.
-      for(const mat of ['land','structure','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
+      for(const mat of ['land','structure','cliff','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
         const rockFade=mat.startsWith('rockFade:')||mat==='propsFade',bldgFade=mat==='structureFade'||mat==='flatFade',canopyMat=mat==='canopy'||mat==='canopyFade';
         const texture=textures[mat==='canopyFade'?'canopy':mat==='propsFade'?'props':mat==='structureFade'?'structure':mat==='flatFade'?'flat':rockFade?mat.slice(9):mat];
         const mode=mat==='land'?1:mat==='contact'?-1:canopyMat&&Landscape.features.sun?2:0;

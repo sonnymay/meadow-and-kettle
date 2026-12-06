@@ -54,10 +54,25 @@ const Meadow=(()=>{
     }
   }
   fence(6,-9.5,5,true);fence(-13,-10,5,true);fence(5.1,2.4,5,true);fence(-12.5,10,4,true);
-  // Terraced embankment stone trim along the two raised meadow ledges.
-  const cliffRock=[.54,.50,.44,1];
-  for(let i=0;i<7;i++)box(-14.2+i*1.65,-.15,-8.55,1.55,.82,.42,cliffRock);
-  for(let i=0;i<6;i++)box(6.4+i*1.65,-.15,-11.35,1.55,.90,.42,cliffRock);
+  // Terraced embankment stone ledges with painted rock sides and grass tops matching dappled meadow light.
+  function ledge(x,y,z,w,h,d,idx){
+    const prev=partCenter;partCenter=[x,y+h/2,z];
+    const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2,y1=y+h;
+    const [dr,dg,db]=Landscape.lightTint(Landscape.dapple(x,z));
+    const topCol=[dr,dg,db,1],frontCol=[dr,dg,db,1],sideCol=[dr*.88,dg*.88,db*.90,1];
+    const flip=idx%2===1,u0=flip?.996:.004,u1=flip?.004:.996;
+    const stoneUv=[[u0,.004],[u1,.004],[u1,.494],[u0,.494]];
+    const endUv=[[.004,.004],[.28,.004],[.28,.494],[.004,.494]];
+    const grassUv=[[u0,.506],[u1,.506],[u1,.994],[u0,.994]];
+    fixed([[x0,y1,z1],[x1,y1,z1],[x1,y,z1],[x0,y,z1]],'cliff',frontCol,stoneUv);
+    fixed([[x1,y1,z0],[x0,y1,z0],[x0,y,z0],[x1,y,z0]],'cliff',sideCol,stoneUv);
+    fixed([[x0,y1,z0],[x0,y1,z1],[x0,y,z1],[x0,y,z0]],'cliff',sideCol,endUv);
+    fixed([[x1,y1,z1],[x1,y1,z0],[x1,y,z0],[x1,y,z1]],'cliff',sideCol,endUv);
+    fixed([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],'cliff',topCol,grassUv);
+    partCenter=prev;
+  }
+  for(let i=0;i<7;i++)ledge(-14.2+i*1.65,-.15,-8.55,1.55,.82,.42,i);
+  for(let i=0;i<6;i++)ledge(6.4+i*1.65,-.15,-11.35,1.55,.90,.42,i);
   function prop(name,x,z,h,block=true){
     props.push({name,x,z,h,flip:rnd()>.5,phase:rnd()*7});
     if(block||(['willow','peachtree'].includes(name)&&Math.abs(x)<16.5&&z>=-22.1&&z<=12.9))colliders.push({x,z,w:name==='stone'?h*.55:.40,d:name==='stone'?h*.47:.43});
