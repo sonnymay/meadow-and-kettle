@@ -35,6 +35,8 @@ const Props=(()=>{
     wood:{scale:[.90,1.10],sway:0,solid:true,lift:.65},
     rock:{scale:[.75,1.15],sway:0,solid:true,lift:.8},
     reeds:{scale:[.85,1.15],sway:.04,solid:false,lift:.85},
+    landmark:{scale:[1,1],sway:0,solid:true,lift:1.0},
+    village:{scale:[1,1],sway:0,solid:true,lift:.85},
   };
 
   function scatter(map,scene){
@@ -227,6 +229,25 @@ const Props=(()=>{
       if(!ground(x,z,.3))continue;
       if(near(x,z,reach,q=>Math.hypot(q.x-x,q.z-z)<reach))continue;
       cluster(x,z,id,tuft(id,3+Math.floor(rand(id,9)*2)),[.35,.85]);
+    }
+    // Hand-placed village set dressing (signpost at road fork, barrels/flowerboxes against cottages, mossy fence stones).
+    function placeFixed(propName,x,z,flip=false){
+      const idx=name[propName];if(idx===undefined)return;
+      const it=items[idx],st=style[it.kind],w=it.world[0],h=it.world[1],lift=st.lift*h;
+      placed.push({index:idx,x,z,w,h,r:w*.5,cluster:-1,flip,phase:0,sway:0,shadow:[w*.34,w*.18,.68,lift*.5,true]});
+    }
+    placeFixed('signpost',1.65,-5.85,false);
+    for(const h of scene.houses){
+      if(h.type==='cottage'){
+        placeFixed('flowerbox',h.x-h.w*.34,h.z+h.d*.5+.32,false);
+        placeFixed('barrels',h.x+h.w*.42,h.z+h.d*.5+.42,h.x<0);
+      }else{
+        placeFixed('barrels',h.x-h.w*.48,h.z+h.d*.5+.45,false);
+        placeFixed('barrels',h.x+h.w*.48,h.z+h.d*.5+.45,true);
+      }
+    }
+    for(const [fx,fz] of [[5.5,-9.1],[11.5,-9.1],[-13.4,-9.6],[-7.6,-9.6],[4.7,2.8],[10.4,2.8],[-12.9,10.3],[-8.2,10.3]]){
+      placeFixed('fence-stones',fx,fz,fx>0);
     }
     return {list:placed,count,toPath,toWater,ground};
   }

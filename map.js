@@ -9,11 +9,11 @@ const Meadow=(()=>{
   const woodUv=(band,u0=.004,u1=.996)=>{const v0=band*.25+.004,v1=(band+1)*.25-.004;return [[u0,v0],[u1,v0],[u1,v1],[u0,v1]];};
   let partCenter,building;
   function fixed(v,mat='wood',color=cream,uv){structures.push({v,mat,color,uv,center:partCenter,building});}
-  function box(x,y,z,w,h,d,col=wood,assign=fixed,band=0){
+  function box(x,y,z,w,h,d,col=wood,assign=fixed,band=0,customUv){
     const previous=partCenter;partCenter=[x,y+h/2,z];
     const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2,y1=y+h;
     const darker=[col[0]*.84,col[1]*.82,col[2]*.84,col[3]],lit=[Math.min(1,col[0]*1.08),Math.min(1,col[1]*1.07),col[2]*1.04,col[3]];
-    const uv=woodUv(band);
+    const uv=customUv||woodUv(band);
     assign([[x0,y1,z1],[x1,y1,z1],[x1,y,z1],[x0,y,z1]],'wood',col,uv);
     assign([[x0,y1,z0],[x1,y1,z0],[x1,y,z0],[x0,y,z0]],'wood',darker,uv);
     for(const a of [x0,x1])assign([[a,y1,z1],[a,y1,z0],[a,y,z0],[a,y,z1]],'wood',darker,uv);
@@ -35,7 +35,9 @@ const Meadow=(()=>{
     box(x,peak-.02,z,.18,.14,d+.64,wood,fixed,0);
     box(x0-.28,h-.16,z,.12,.14,d+.62,wood,fixed,0);
     box(x1+.28,h-.16,z,.12,.14,d+.62,wood,fixed,0);
-    box(x+w*.24,peak-.45,z-d*.25,.36,1.02,.42,cream,fixed,2);
+    const chimUv=woodUv(2,.02,.48);
+    box(x+w*.24,peak-.45,z-d*.25,.56,1.18,.56,cream,fixed,2,chimUv);
+    box(x+w*.24,peak+.70,z-d*.25,.66,.12,.66,[.86,.84,.82,1],fixed,2,chimUv);
     if(type==='cottage')box(x,0,z1+.26,w*.32,.14,.50,cream,fixed,2);
     partCenter=null;building=null;
     houses.push(b);colliders.push({x,z,w:w/2+.18,d:d/2+.15});
@@ -54,33 +56,54 @@ const Meadow=(()=>{
       }}
     }
   }
+  // Willow Bridge set dressing: 4 mossy stone abutments + 4 warm wooden corner lanterns.
+  const abutUv=woodUv(2,.02,.52),lanternGlow=[1,.88,.52,1];
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    const ax=bridgeX+sx*1.26,az=bridgeZ+sz*2.42,ay=surface(bridgeX,az);
+    box(ax,ay-.42,az,.56,.88,.62,cream,fixed,2,abutUv);
+    box(ax,ay+.46,az,.14,.86,.14,wood,fixed,0);
+    box(ax,ay+1.30,az,.28,.30,.28,lanternGlow,fixed,1);
+    box(ax,ay+1.60,az,.38,.10,.38,wood,fixed,0);
+  }
+  const fenceUv=[[.004,.012],[.996,.012],[.996,.115],[.004,.115]];
   function fence(x,z,n,along){
     colliders.push({x:x+(along?(n-1)*.625:0),z:z+(along?0:(n-1)*.625),w:along?(n-1)*.625+.10:.14,d:along?.14:(n-1)*.625+.10});
     for(let i=0;i<n;i++){
       const xx=x+(along?i*1.25:0),zz=z+(along?0:i*1.25);
-      box(xx,0,zz,.12,.75,.13,wood);if(i<n-1)for(const y of [.22,.52])box(xx+(along?.625:0),y,zz+(along?0:.625),along?1.25:.08,.083,along?.08:1.25,gold);
+      box(xx,0,zz,.15,.78,.15,wood,fixed,0,fenceUv);if(i<n-1)for(const y of [.22,.54])box(xx+(along?.625:0),y,zz+(along?0:.625),along?1.25:.10,.115,along?.10:1.25,gold,fixed,0,fenceUv);
     }
   }
   fence(6,-9.5,5,true);fence(-13,-10,5,true);fence(5.1,2.4,5,true);fence(-12.5,10,4,true);
-  // Terraced embankment stone ledges with painted rock sides and grass tops matching dappled meadow light.
-  function ledge(x,y,z,w,h,d,idx){
-    const prev=partCenter;partCenter=[x,y+h/2,z];
-    const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2,y1=y+h;
-    const [dr,dg,db]=Landscape.lightTint(Landscape.dapple(x,z));
-    const topCol=[dr,dg,db,1],frontCol=[dr,dg,db,1],sideCol=[dr*.88,dg*.88,db*.90,1];
-    const flip=idx%2===1,u0=flip?.996:.004,u1=flip?.004:.996;
-    const stoneUv=[[u0,.004],[u1,.004],[u1,.494],[u0,.494]];
-    const endUv=[[.004,.004],[.28,.004],[.28,.494],[.004,.494]];
-    const grassUv=[[u0,.506],[u1,.506],[u1,.994],[u0,.994]];
-    fixed([[x0,y1,z1],[x1,y1,z1],[x1,y,z1],[x0,y,z1]],'cliff',frontCol,stoneUv);
-    fixed([[x1,y1,z0],[x0,y1,z0],[x0,y,z0],[x1,y,z0]],'cliff',sideCol,stoneUv);
-    fixed([[x0,y1,z0],[x0,y1,z1],[x0,y,z1],[x0,y,z0]],'cliff',sideCol,endUv);
-    fixed([[x1,y1,z1],[x1,y1,z0],[x1,y,z0],[x1,y,z1]],'cliff',sideCol,endUv);
-    fixed([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],'cliff',topCol,grassUv);
-    partCenter=prev;
+  // Continuous vertex-welded curved terrace cliff ribbons (zero gaps, continuous non-repeating UVs, grass-skirt blend).
+  function curvedCliff(pts,h,backDepth=.65){
+    let runU=0;
+    for(let i=0;i<pts.length-1;i++){
+      const [x0,z0]=pts[i],[x1,z1]=pts[i+1];
+      const segLen=Math.hypot(x1-x0,z1-z0),nx=-(z1-z0)/segLen,nz=(x1-x0)/segLen;
+      const bx0=x0-nx*backDepth,bz0=z0-nz*backDepth,bx1=x1-nx*backDepth,bz1=z1-nz*backDepth;
+      const mx=(x0+x1)*.5,mz=(z0+z1)*.5;
+      const prev=partCenter;partCenter=[mx,h*.4,mz];
+      const [dr,dg,db]=Landscape.lightTint(Landscape.dapple(mx,mz));
+      const col=[dr,dg,db,1],topCol=[dr*1.02,dg*1.02,db*1.0,1];
+      const u0=runU,u1=runU+segLen*.52;runU=u1;
+      const gu0=mx*.17,gu1=gu0+segLen*.17;
+      const gv0=.52+((i*0.13)%0.22),gv1=gv0+.22;
+      // Front stone face tucked -.24 below lower meadow for a seamless grass-skirt transition.
+      fixed([[x0,h,z0],[x1,h,z1],[x1,-.24,z1],[x0,-.24,z0]],'cliff',col,[[u0,.004],[u1,.004],[u1,.494],[u0,.494]]);
+      // Sloped grass-covered top ribbon blending smoothly into upper terrace (non-repeating UVs).
+      fixed([[bx0,h+.04,bz0],[bx1,h+.04,bz1],[x1,h,z1],[x0,h,z0]],'cliff',topCol,[[gu0,gv0],[gu1,gv0],[gu1,gv1],[gu0,gv1]]);
+      partCenter=prev;
+    }
   }
-  for(let i=0;i<7;i++)ledge(-14.2+i*1.65,-.15,-8.55,1.55,.82,.42,i);
-  for(let i=0;i<6;i++)ledge(6.4+i*1.65,-.15,-11.35,1.55,.90,.42,i);
+  // Peachblossom Orchard curved terrace contour + Windmill Lane curved overlook contour.
+  const orchardCurve=Array.from({length:13},(_,i)=>{const t=i/12,x=-15.0+t*11.4,z=-8.55+.32*Math.sin(t*Math.PI);return [x,z];});
+  const millCurve=Array.from({length:11},(_,i)=>{const t=i/10,x=5.6+t*10.0,z=-11.35+.28*Math.sin(t*Math.PI);return [x,z];});
+  curvedCliff(orchardCurve,.70,.75);
+  curvedCliff(millCurve,.76,.75);
+  // Natural low mossy stone perimeter border framing the south & side walkable edges (no invisible wall in open grass).
+  curvedCliff(Array.from({length:15},(_,i)=>[-16.2+i*2.32,12.85+.25*Math.sin(i*.7)]),.58,.55);
+  curvedCliff(Array.from({length:11},(_,i)=>[-16.45-.2*Math.sin(i*.8),12.6-i*3.4]),.62,.55);
+  curvedCliff(Array.from({length:11},(_,i)=>[16.45+.2*Math.sin(i*.8),-21.4+i*3.4]),.62,.55);
   function prop(name,x,z,h,block=true){
     props.push({name,x,z,h,flip:rnd()>.5,phase:rnd()*7});
     if(block||(['willow','peachtree'].includes(name)&&Math.abs(x)<16.5&&z>=-22.1&&z<=12.9))colliders.push({x,z,w:name==='stone'?h*.55:.40,d:name==='stone'?h*.47:.43});
@@ -89,7 +112,12 @@ const Meadow=(()=>{
   prop('peachtree',-5.4,-10.5,3.25);prop('peachtree',-8.75,-8.9,3.55);prop('peachtree',-11.8,-12.6,3.45);
   prop('peachtree',-2,-14.5,3.28);prop('peachtree',-5.8,-17.9,3.9);prop('peachtree',-13.5,-6.9,3.7);
   prop('willow',-15,0,4.0);prop('stone',-3.9,-6.5,.65);prop('stone',5.9,9.8,.75);
-  for(let i=0;i<102;i++){
+  // Playable-area groves framing Willowbank Meadow & Windmill Lane (+10 trees, clear of paths & spawns).
+  prop('willow',-11.2,7.4,5.2);prop('willow',-13.4,4.6,4.5);prop('willow',8.6,6.8,5.5);prop('willow',12.2,4.1,4.8);
+  prop('willow',13.0,-6.4,5.1);prop('willow',14.2,-14.8,4.9);prop('peachtree',2.4,-14.2,3.6);prop('peachtree',7.8,-17.8,3.9);
+  prop('willow',-1.6,10.4,4.7);prop('peachtree',11.6,-8.6,3.5);
+  // Natural perimeter treeline framing the walkable edges so no invisible boundary sits in open grass.
+  for(let i=0;i<128;i++){
     const a=rnd()*tau,dist=21+rnd()*14,x=Math.sin(a)*dist,z=-4+Math.cos(a)*dist;
     if(Math.abs(bank(x,z))>1.6)prop(rnd()>.26?'willow':'peachtree',x,z,2.9+rnd()*3,false);
   }
@@ -176,7 +204,7 @@ const Meadow=(()=>{
   }
   function drawBases(p,base){
     if(p.name==='stone')R.shadow(p.x,base,p.z,p.h*.34,p.h*.22,.68,p.h*.45,true);
-    else R.shadow(p.x,base,p.z,p.h*.36,p.h*.24,.78,p.h*.65,true);
+    else R.canopyShadow(p.x,base,p.z,p.h*.52,p.h*.40,.82,p.h*.68);
     if(p.name!=='stone'&&Landscape.features.trees)Trees.trunk(p,base);
   }
   // Stage 3 decorative props, scattered once from the ground region map (needs the
@@ -206,7 +234,7 @@ const Meadow=(()=>{
       R.fixedProps(key,()=>{
         for(const b of houses){
           const by=MeadowGround.height(b.x,b.z);
-          R.shadow(b.x,by,b.z,b.w*.64,b.d*.54,.72,b.h*.42,true);
+          R.roofShadow(b.x,by,b.z,b.w,b.d,b.h,.42);
           R.shadow(b.x,by,b.z,b.w*.58,b.d*.58,.86,.10,true);
         }
         for(const p of props)drawBases(p,MeadowGround.height(p.x,p.z));

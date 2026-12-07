@@ -70,9 +70,11 @@ const Render = (() => {
     'vec2 wt1=tex*15.+vec2(clock*.045,sin(clock*.4+wx*.25)*.012);vec2 wt2=tex*22.+vec2(clock*.078,-clock*.026);'+
     'vec3 wcol=mix(texture2D(water,wt1).rgb,texture2D(water,wt2).rgb,.45);'+
     'float deep=1.-smoothstep(.0,1.45,edge);wcol*=mix(vec3(1.06,1.08,1.04),vec3(.62,.76,.88),deep);'+
-    'float fn=noise(vec2(wx*2.4+clock*.55,wz*2.4-clock*.35));float foam=smoothstep(.08,.36,r.a)*(1.-smoothstep(.45,.88,r.a))*smoothstep(.35,.72,fn);'+
-    'wcol=mix(wcol,vec3(.92,.96,.94),foam*.65);c.rgb=mix(g,wcol,r.a);}'+
-    'c*=tint;if(c.a<.11 && land>=0.)discard;if(land==2.){vec2 n=(fract(tex*vec2(4.,2.))-.5)*vec2(1.74,-1.70);float nz=sqrt(max(.04,1.-dot(n,n)));c.rgb*=.88+.30*dot(vec3(n,nz),crownLight);}if(land==1.){float x=tex.x*80.-40.;float z=tex.y*80.-40.;float dn=.62*noise(vec2(x*.11+3.1,z*.11-1.7))+.38*noise(vec2(x*.27-5.4,z*.27+2.3));float sa=smoothstep(.26,.74,dn);c.rgb*=mix(vec3(.76,.81,.92),vec3(1.06,1.03,.94),sa);}if(land>=0.)c.rgb=mix(c.rgb,vec3(.68,.79,.80),smoothstep(42.,92.,depth)*.26);gl_FragColor=c;}';
+    'float w1=noise(vec2(wx*2.1+clock*.68,wz*2.1-clock*.40));float w2=noise(vec2(wx*4.6-clock*.42,wz*4.6+clock*.58));'+
+    'float bankBand=smoothstep(.92,1.38,edge)*(1.-smoothstep(1.54,2.10,edge))*smoothstep(.02,.28,r.a);'+
+    'float foam=bankBand*smoothstep(.26,.64,w1*.65+w2*.35)+smoothstep(.04,.24,r.a)*(1.-smoothstep(.32,.76,r.a))*smoothstep(.28,.64,w1);'+
+    'wcol=mix(wcol,vec3(.96,.98,.97),clamp(foam*.92,0.,.92));c.rgb=mix(g,wcol,r.a);}'+
+    'c*=tint;if(c.a<.11 && land>=0.)discard;if(land==2.){vec2 n=(fract(tex*vec2(4.,2.))-.5)*vec2(1.74,-1.70);float nz=sqrt(max(.04,1.-dot(n,n)));c.rgb*=.88+.30*dot(vec3(n,nz),crownLight);}if(land==1.){float x=tex.x*80.-40.;float z=tex.y*80.-40.;float sky=noise(vec2(x*.09+3.1,z*.09-1.7));c.rgb*=mix(vec3(.94,.96,1.),vec3(1.05,1.03,.98),sky);}if(land>=0.)c.rgb=mix(c.rgb,vec3(.68,.79,.80),smoothstep(42.,92.,depth)*.26);gl_FragColor=c;}';
   function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
   let attributes;
   function bindGeometry(handle){
@@ -112,14 +114,14 @@ const Render = (() => {
     tile.width=tile.height=96;
     const brush=tile.getContext('2d'),radius=tile.width/2;
     const fade=brush.createRadialGradient(radius,radius,0,radius,radius,radius);
-    for(const [at,alpha] of [[0,.54],[.42,.44],[.70,.24],[.88,.08],[1,0]]){
-      fade.addColorStop(at,'rgba(22,30,44,'+alpha+')');
+    for(const [at,alpha] of [[0,.74],[.28,.62],[.54,.28],[.80,.08],[1,0]]){
+      fade.addColorStop(at,'rgba(18,24,38,'+alpha+')');
     }
     brush.fillStyle=fade;brush.fillRect(0,0,tile.width,tile.height);
     return tile;
   }
   async function init(){
-    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',cliff:'cliff.webp',wood:'wood.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
+    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',cliff:'cliff.webp',wood:'wood.webp',bark:'bark.webp',canopyShadow:'shadow-canopy.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
     for(const [action,meta] of Object.entries(PlayerAnimation.actions))sources[action]=meta.file;
     await Promise.all(Object.entries(sources).map(async ([n,file])=>{
       const im=new Image();im.src='art/'+file;await im.decode();images[n]=im;
@@ -146,12 +148,12 @@ const Render = (() => {
     }
     images.contact=makeContactShadow();
     const surface=document.createElement('canvas');surface.width=surface.height=2;const c=surface.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,2,2);images.flat=surface;
-    images.bark=softwareTile(images.actors,[169,337,32,64]);
+
     prepareRelief();
     if(gl)for(const [name,im] of Object.entries(images)){
       const t=gl.createTexture();textures[name]=t;gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,name==='cliff'||name==='bark'?gl.REPEAT:gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,name==='bark'?gl.REPEAT:gl.CLAMP_TO_EDGE);
       if((im.width&(im.width-1))===0&&(im.height&(im.height-1))===0){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}
     }
     if(gl&&groundTiles)uploadGroundTiles();
@@ -272,8 +274,35 @@ const Render = (() => {
     oval(reach*.46,rz+reach*.55,rx,opacity);
     if(base)oval(0,Math.max(.15,rz*.53),Math.max(.16,rx*.51),.74);
   }
+  function canopyShadow(x,y,z,rx,rz,opacity=.76,reach=.72){
+    if(!Landscape.features.sun)return;
+    const [dx,dz]=Landscape.cast;
+    const elevation=MeadowGround.height,bias=y-elevation(x,z)+.030;
+    const cx=x+dx*reach*.55,cz=z+dz*reach*.55,len=rz+reach*.42;
+    const point=(u,v)=>{
+      const along=(2*v-1)*len,across=(2*u-1)*rx;
+      const xx=cx+dx*along+dz*across,zz=cz+dz*along-dx*across;
+      return [xx,elevation(xx,zz)+bias,zz];
+    };
+    const seg=gl&&Landscape.features.hills?Math.min(6,Math.max(2,Math.ceil(len*2/.85))):1;
+    for(let j=0;j<seg;j++)for(let i=0;i<seg;i++){
+      const coords=uv.map(([u,v])=>[(i+u)/seg,(j+v)/seg]);
+      face(coords.map(([u,v])=>point(u,v)),'canopyShadow',[1,1,1,opacity],coords,.12);
+    }
+    shadow(x,y,z,rx*.22,rz*.16,.68,.12,false);
+  }
+  function roofShadow(x,y,z,w,d,h,opacity=.44){
+    if(!Landscape.features.sun)return;
+    const [dx,dz]=Landscape.cast,ox=dx*h*.52,oz=dz*h*.52;
+    const el=MeadowGround.height,bias=.026;
+    const pt=(px,pz)=>[px,el(px,pz)+bias,pz];
+    const hw=w*.54,hd=d*.54;
+    // Directional parallelogram cast from cottage footprint along sun cast vector.
+    const q=[pt(x-hw+ox,z-hd+oz),pt(x+hw+ox,z-hd+oz),pt(x+hw+ox,z+hd+oz),pt(x-hw+ox,z+hd+oz)];
+    face(q,'flat',[.09,.12,.19,opacity],uv,.11);
+  }
   function playerShadow(x,y,z,seated){
-    shadow(x,y,z,seated?.66:.46,seated?.44:.30,.85,seated?.65:.95,true);
+    shadow(x,y,z,seated?.56:.36,seated?.36:.21,.90,seated?.50:.74,true);
   }
   function prepareRelief(){
     const rect=ART.rects.stone,tile=softwareTile(images.actors,rect,.45);
@@ -487,9 +516,11 @@ const Render = (() => {
     let k=0;
     function vertex(i,j){
       const u=i/limit,v=j/limit,n=j*size+i;
+      const wx=2*half*u-half,wz=2*half*v-half;
       const y=hills?heights[n]:0,g=sun?(hills?gains[n]:.98):1;
-      data[k++]=2*half*u-half;data[k++]=y;data[k++]=2*half*v-half;
-      data[k++]=u;data[k++]=v;data[k++]=g;data[k++]=g;data[k++]=g;data[k++]=1;
+      const [tr,tg,tb]=sun?Landscape.lightTint(Landscape.dapple(wx,wz)):[1,1,1];
+      data[k++]=wx;data[k++]=y;data[k++]=wz;
+      data[k++]=u;data[k++]=v;data[k++]=g*tr;data[k++]=g*tg;data[k++]=g*tb;data[k++]=1;
     }
     for(let j=0;j<limit;j++)for(let i=0;i<limit;i++){
       vertex(i,j);vertex(i+1,j);vertex(i+1,j+1);
@@ -621,11 +652,11 @@ const Render = (() => {
       gl.uniform2f(uniforms.lens,2*focal/width,2*focal/height);gl.uniform1f(uniforms.clock,t%1000);gl.uniform1f(uniforms.fogOffset,lensDistance-16.0);
       const [lx,ly,lz]=Landscape.sun;gl.uniform3f(uniforms.crownLight,lx*right[0]+lz*right[2],ly,-lx*right[2]+lz*right[0]);
       // Faded canopies, cottages and rocks come last and leave depth untouched so the traveler shows through.
-      for(const mat of ['land','structure','cliff','wood','flat','contact','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','woodFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
+      for(const mat of ['land','structure','cliff','wood','flat','contact','canopyShadow','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','woodFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
         const rockFade=mat.startsWith('rockFade:')||mat==='propsFade',bldgFade=mat==='structureFade'||mat==='woodFade'||mat==='flatFade',canopyMat=mat==='canopy'||mat==='canopyFade';
         const texture=textures[mat==='canopyFade'?'canopy':mat==='propsFade'?'props':mat==='structureFade'?'structure':mat==='woodFade'?'wood':mat==='flatFade'?'flat':rockFade?mat.slice(9):mat];
-        const mode=mat==='land'?1:mat==='contact'?-1:canopyMat&&Landscape.features.sun?2:0;
-        gl.uniform1f(uniforms.land,mode);gl.depthMask(mat!=='contact'&&mat!=='canopyFade'&&!rockFade&&!bldgFade);
+        const mode=mat==='land'?1:(mat==='contact'||mat==='canopyShadow')?-1:canopyMat&&Landscape.features.sun?2:0;
+        gl.uniform1f(uniforms.land,mode);gl.depthMask(mat!=='contact'&&mat!=='canopyShadow'&&mat!=='canopyFade'&&!rockFade&&!bldgFade);
         const mesh=mat==='land'?groundMesh:staticMeshes?.[mat];
         if(mesh||activeProps?.[mat]){
           gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -663,14 +694,13 @@ const Render = (() => {
         ctx.globalAlpha=1;continue;
       }
       const {points,mat,color,coords}=item;
-      if(mat==='contact'){
-        // Render the feathered oval in one draw to avoid a diagonal blend seam.
+      if(mat==='contact'||mat==='canopyShadow'){
         const [a,b,c,d]=points;
         ctx.save();
         ctx.globalAlpha=color[3];
         ctx.transform(((b.x-a.x)+(c.x-d.x))*.5,((b.y-a.y)+(c.y-d.y))*.5,
           ((d.x-a.x)+(c.x-b.x))*.5,((d.y-a.y)+(c.y-b.y))*.5,a.x,a.y);
-        ctx.drawImage(images.contact,0,0,1,1);
+        ctx.drawImage(images[mat],0,0,1,1);
         ctx.restore();
         continue;
       }
@@ -679,5 +709,5 @@ const Render = (() => {
       for(let i=1;i<points.length-1;i++)softwareTri(texture,[points[0],points[i],points[i+1]],[coords[0],coords[i],coords[i+1]]);
     }
   }
-  return {init,begin,crown,fixedProps,regions,props,cachedMesh,terrain,scenery,finish,face,shadow,playerShadow,sprite,playerFrame,project,ground,camera,travelerScale,get width(){return width},get height(){return height},get right(){return right},get gpu(){return !!gl}};
+  return {init,begin,crown,fixedProps,regions,props,cachedMesh,terrain,scenery,finish,face,shadow,canopyShadow,roofShadow,playerShadow,sprite,playerFrame,project,ground,camera,travelerScale,get width(){return width},get height(){return height},get right(){return right},get gpu(){return !!gl}};
 })();

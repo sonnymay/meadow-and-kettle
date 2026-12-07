@@ -19,4 +19,8 @@ window.PROPS={"sheet":"props.webp","size":[2048,1024],"density":200.0,"items":[
 {"name":"rocks-cluster","kind":"rock","rect":[195,609,210,138],"anchor":[0.5,1],"world":[1.05,0.692]},
 {"name":"rock-flat","kind":"rock","rect":[411,609,230,117],"anchor":[0.5,1],"world":[1.15,0.583]},
 {"name":"reeds-cattail","kind":"reeds","rect":[1210,6,278,300],"anchor":[0.5,1],"world":[1.389,1.5]},
-{"name":"reeds-flower","kind":"reeds","rect":[1494,6,259,280],"anchor":[0.5,1],"world":[1.293,1.4]}]};
+{"name":"reeds-flower","kind":"reeds","rect":[1494,6,259,280],"anchor":[0.5,1],"world":[1.293,1.4]},
+{"name":"signpost","kind":"landmark","rect":[890,620,227,370],"anchor":[0.5,1],"world":[1.135,1.85]},
+{"name":"barrels","kind":"village","rect":[1140,660,236,240],"anchor":[0.5,1],"world":[1.18,1.2]},
+{"name":"fence-stones","kind":"rock","rect":[1430,720,232,170],"anchor":[0.5,1],"world":[1.16,0.85]},
+{"name":"flowerbox","kind":"village","rect":[1710,710,179,184],"anchor":[0.5,1],"world":[0.895,0.92]}]};

@@ -45,12 +45,12 @@ const Landscape=(()=>{
     const a=hash2(ix,iy),b=hash2(ix+1,iy),c=hash2(ix,iy+1),d=hash2(ix+1,iy+1);
     return (a+(b-a)*fx)+((c+(d-c)*fx)-(a+(b-a)*fx))*fy;
   }
-  // World-space dappled light/shade (0 = cool canopy/cloud shade, 1 = warm sun).
+  // World-space dappled light/shade driven by actual tree canopy positions (+ subtle sky drift).
   function dapple(x,z){
     if(!features.sun)return 1;
-    const n=.62*noise2(x*.11+3.1,z*.11-1.7)+.38*noise2(x*.27-5.4,z*.27+2.3);
-    const t=Math.max(0,Math.min(1,(n-.26)/.48));
-    return t*t*(3-2*t);
+    let shade=0;try{if(Meadow&&Meadow.treeShade)shade=Meadow.treeShade(x,z);}catch{}
+    const sky=.86+.14*noise2(x*.09+3.1,z*.09-1.7);
+    return Math.max(0,Math.min(1,sky*(1-shade*.88)));
   }
   function lightTint(sunAmt){
     // Warm sunlight vs cool blue-tinted shade (classic RO field contrast).
