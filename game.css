@@ -17,5 +17,5 @@ dialog{padding:24px;border:1px solid #a48b67;border-radius:20px;background:linea
 #motion-debug button[aria-pressed=true]{color:#263520;background:#e4eabb}
 #walk-chart{--sheet:min(79vw,calc(96svh - 52px),736px);position:absolute;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;padding:8px;display:grid;grid-template-columns:25px var(--sheet);grid-template-rows:auto 18px var(--sheet);background:#252a23f5;color:#fff5d6;border:1px solid #b7bb9c;border-radius:8px;pointer-events:none;font:12px/1.3 system-ui}
 #walk-chart figcaption{grid-column:span 2;font-weight:bold}#walk-chart small{float:right;font-weight:normal}
-.frame-numbers,.frame-rows{display:grid;align-items:center;justify-items:center}.frame-numbers{grid-column:2;grid-template-columns:repeat(8,1fr)}.frame-rows{grid-template-rows:repeat(8,1fr)}
-#walk-chart img{width:100%;height:100%;background-color:#acb09a;background-image:linear-gradient(to right,#73816d 1px,transparent 1px),linear-gradient(to bottom,#73816d 1px,transparent 1px);background-size:12.5% 12.5%}
+.frame-numbers,.frame-rows{display:grid;align-items:center;justify-items:center}.frame-numbers{grid-column:2;grid-template-columns:repeat(16,1fr)}.frame-rows{grid-template-rows:repeat(8,1fr)}
+#walk-chart img{width:100%;height:100%;background-color:#acb09a;background-image:linear-gradient(to right,#73816d 1px,transparent 1px),linear-gradient(to bottom,#73816d 1px,transparent 1px);background-size:6.25% 12.5%}

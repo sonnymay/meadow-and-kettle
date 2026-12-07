@@ -121,7 +121,7 @@ const Render = (() => {
     return tile;
   }
   async function init(){
-    initializeGL();const sources={actors:'actors.webp',land:'land.webp',structure:'structure.webp',cliff:'cliff.webp',wood:'wood.webp',bark:'bark.webp',canopyShadow:'shadow-canopy.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
+    initializeGL();const sources={actors:'actors.webp',monsters:'monsters.webp',land:'land.webp',structure:'structure.webp',cliff:'cliff.webp',wood:'wood.webp',bark:'bark.webp',canopyShadow:'shadow-canopy.webp',canopy:'canopies.webp',props:window.PROPS.sheet};
     for(const [action,meta] of Object.entries(PlayerAnimation.actions))sources[action]=meta.file;
     await Promise.all(Object.entries(sources).map(async ([n,file])=>{
       const im=new Image();im.src='art/'+file;await im.decode();images[n]=im;
@@ -217,7 +217,8 @@ const Render = (() => {
     propOrder.sort(byDepth);
     for(const e of propOrder){
       const q=e.q,x=q.x,y=e.y,z=q.z,hw=q.w*.5,h=q.h;
-      const lean=t&&q.sway?Math.sin(t*1.3+q.phase)*q.sway*h:0;
+      const wave=t&&q.sway?Math.sin(t*1.65+x*.22+z*.14+q.phase*.5):0;
+      const lean=wave*q.sway*h*1.35;
       const lx=right[0]*hw,lz=right[2]*hw,tx=up[0]*h+right[0]*lean,ty=up[1]*h,tz=up[2]*h+right[2]*lean;
       if(!gl){
         // Software devices: only solid props (bushes, rocks, wood, mushrooms) cast a
@@ -235,7 +236,8 @@ const Render = (() => {
       v[1][0]=x+lx+tx;v[1][1]=y+ty;v[1][2]=z+lz+tz;
       v[2][0]=x+lx;v[2][1]=y;v[2][2]=z+lz;
       v[3][0]=x-lx;v[3][1]=y;v[3][2]=z-lz;
-      const [lr,lg,lb]=worldLight(x,z);propTint[0]=lr;propTint[1]=lg;propTint[2]=lb;propTint[3]=e.fade?.40:1;
+      const [lr,lg,lb]=worldLight(x,z),shim=t&&q.sway>.02?1+.05*Math.sin(t*2.1+x*.4+q.phase):1;
+      propTint[0]=lr*shim;propTint[1]=lg*shim;propTint[2]=lb*shim;propTint[3]=e.fade?.40:1;
       face(v,e.fade?'propsFade':'props',propTint,propUvs[q.index][q.flip?1:0]);
     }
   }
@@ -336,6 +338,26 @@ const Render = (() => {
     // writing depth, so he shows through it instead of being cut out.
     if(name==='stone'&&color[3]<1)mat='rockFade:'+mat;
     face(v,mat,color,[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);
+  }
+  const monsterRows={berry:0,peach:1,acorn:2},monsterTiles=new Map();
+  function monsterFrame(kind,col,x,y,z,h,opts={}){
+    const row=monsterRows[kind];if(row===undefined)return;
+    const p=project(x,y+h*.4,z);if(p.d<.7||p.d-lensDistance+12.2>66||p.x<-p.k*h*1.5||p.x>width+p.k*h*1.5||p.y<-p.k*h||p.y>height+p.k*h)return;
+    // Cell is 192x192 with base pivot at (96, 172); visible monster height ~134px -> cellH = h * (192/134).
+    const cellH=h*(192/134),pivotY=172/192,halfW=cellH*.5;
+    const yTop=y+cellH*pivotY,yBot=y-cellH*(1-pivotY),dx=right[0]*halfW,dz=right[2]*halfW;
+    const v=[[x-dx,yTop,z-dz],[x+dx,yTop,z+dz],[x+dx,yBot,z+dz],[x-dx,yBot,z-dz]];
+    const im=images.monsters,cw=im.width/16,ch=im.height/3;
+    let u0=(col*cw+.5)/im.width,u1=((col+1)*cw-.5)/im.width,v0=(row*ch+.5)/im.height,v1=((row+1)*ch-.5)/im.height;
+    if(opts.flip)[u0,u1]=[u1,u0];
+    const [lr,lg,lb]=worldLight(x,z),flash=opts.flash||0,color=[lr+flash,lg+flash,lb+flash*.85,opts.opacity??1];
+    if(!gl){
+      const key=row*16+col;let tile=monsterTiles.get(key);
+      if(!tile){tile=softwareTile(im,[col*cw,row*ch,cw,ch]);monsterTiles.set(key,tile);}
+      software.push({kind:'sprite',image:tile,v,d:project(x,y,z).d,flip:opts.flip,opacity:color[3],flash});
+      return;
+    }
+    face(v,'monsters',color,[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);
   }
   function crown(name,layer,x,y,z,w,h,depth,opacity=1,lean=0){
     const row=name==='willow'?0:1;
@@ -652,7 +674,7 @@ const Render = (() => {
       gl.uniform2f(uniforms.lens,2*focal/width,2*focal/height);gl.uniform1f(uniforms.clock,t%1000);gl.uniform1f(uniforms.fogOffset,lensDistance-16.0);
       const [lx,ly,lz]=Landscape.sun;gl.uniform3f(uniforms.crownLight,lx*right[0]+lz*right[2],ly,-lx*right[2]+lz*right[0]);
       // Faded canopies, cottages and rocks come last and leave depth untouched so the traveler shows through.
-      for(const mat of ['land','structure','cliff','wood','flat','contact','canopyShadow','bark','actors','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','woodFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
+      for(const mat of ['land','structure','cliff','wood','flat','contact','canopyShadow','bark','actors','monsters','canopy',...Object.keys(groups).filter(k=>k.startsWith('stone')),'props','idle','walk','attack','structureFade','woodFade','flatFade','canopyFade','propsFade',...Object.keys(groups).filter(k=>k.startsWith('rockFade:'))]){
         const rockFade=mat.startsWith('rockFade:')||mat==='propsFade',bldgFade=mat==='structureFade'||mat==='woodFade'||mat==='flatFade',canopyMat=mat==='canopy'||mat==='canopyFade';
         const texture=textures[mat==='canopyFade'?'canopy':mat==='propsFade'?'props':mat==='structureFade'?'structure':mat==='woodFade'?'wood':mat==='flatFade'?'flat':rockFade?mat.slice(9):mat];
         const mode=mat==='land'?1:(mat==='contact'||mat==='canopyShadow')?-1:canopyMat&&Landscape.features.sun?2:0;
@@ -709,5 +731,5 @@ const Render = (() => {
       for(let i=1;i<points.length-1;i++)softwareTri(texture,[points[0],points[i],points[i+1]],[coords[0],coords[i],coords[i+1]]);
     }
   }
-  return {init,begin,crown,fixedProps,regions,props,cachedMesh,terrain,scenery,finish,face,shadow,canopyShadow,roofShadow,playerShadow,sprite,playerFrame,project,ground,camera,travelerScale,get width(){return width},get height(){return height},get right(){return right},get gpu(){return !!gl}};
+  return {init,begin,crown,fixedProps,regions,props,cachedMesh,terrain,scenery,finish,face,shadow,canopyShadow,roofShadow,playerShadow,sprite,monsterFrame,playerFrame,project,ground,camera,travelerScale,get width(){return width},get height(){return height},get right(){return right},get gpu(){return !!gl}};
 })();

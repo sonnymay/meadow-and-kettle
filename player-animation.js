@@ -3,9 +3,9 @@
 // Sheet rows run clockwise from north. Each cell shares a ground pivot.
 const PlayerAnimation = (() => {
   const actions = {
-    idle: {file: 'player-idle.webp', columns: 3},
-    walk: {file: 'player-walk.webp', columns: 8},
-    attack: {file: 'player-attack.webp', columns: 4}
+    idle: {file: 'player-idle.webp', columns: 6},
+    walk: {file: 'player-walk.webp', columns: 16},
+    attack: {file: 'player-attack.webp', columns: 8}
   };
   const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const rows = directions.length;
@@ -15,8 +15,8 @@ const PlayerAnimation = (() => {
   const fullHeight = 2.56;
   const pixelsPerUnit = 100;
   const paintedScale = 1.20;
-  const stride = 89.5 * paintedScale / pixelsPerUnit; // 1.074 world units: measured 89.5px two-step stride (44.75px/step) in chibi player-walk.webp.
-  const hitColumn = 2;
+  const stride = 95.5 * paintedScale / pixelsPerUnit; // 1.146 world units: measured 95.5px two-step stride (47.75px/step) in 16-frame walk sheet.
+  const hitColumn = 4;
 
   function facing(dx, dz, cameraYaw) {
     const cos = Math.cos(cameraYaw), sin = Math.sin(cameraYaw);
@@ -28,19 +28,22 @@ const PlayerAnimation = (() => {
   function pose(hero, time, yaw, hitAt, timeToHit, reducedMotion) {
     const row = facing(hero.dx, hero.dz, yaw);
     const sinceHit = time - hitAt;
-    const windingUp = timeToHit >= 0 && timeToHit <= 0.235;
+    const windingUp = timeToHit >= 0 && timeToHit <= 0.28;
     if (hero.moving) {
       const columns = actions.walk.columns;
       const phase = hero.walkDistance / stride;
       const column = Math.floor(phase * columns) % columns;
       return {action: 'walk', row, column};
     }
-    if (sinceHit >= 0 && sinceHit < 0.33) {
-      return {action: 'attack', row, column: sinceHit < 0.13 ? hitColumn : 3};
+    if (sinceHit >= 0 && sinceHit < 0.38) {
+      const col = Math.min(7, hitColumn + Math.floor(sinceHit / 0.095));
+      return {action: 'attack', row, column: col};
     }
-    if (windingUp) return {action: 'attack', row, column: timeToHit > 0.115 ? 0 : 1};
-    const breath = [0, 1, 2, 1];
-    return {action: 'idle', row, column: reducedMotion ? 0 : breath[Math.floor(time * 2.1) % 4]};
+    if (windingUp) {
+      const col = Math.min(3, Math.floor((0.28 - timeToHit) / 0.07));
+      return {action: 'attack', row, column: col};
+    }
+    return {action: 'idle', row, column: reducedMotion ? 0 : Math.floor(time * 5.2) % 6};
   }
   return {actions, directions, rows, pivot, fullHeight, pixelsPerUnit, paintedScale, stride, hitColumn, facing, pose};
 })();

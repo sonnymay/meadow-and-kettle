@@ -264,6 +264,16 @@ const Meadow=(()=>{
       R.face([point(.20,-.065),point(2.85,-.065),point(2.85,.065),point(.20,.065)],'wood',wood,sparUv);
       R.face([point(.85,.015),point(2.75,.015),point(2.72,.52),point(.92,.28)],'wood',cream,sailUv);
     }
+    // Warm flickering flames inside the 4 Willow Bridge corner lanterns.
+    const [rx,,rz]=R.right;
+    let li=0;
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const ax=bridgeX+sx*1.26,az=bridgeZ+sz*2.42,ay=surface(bridgeX,az)+1.45;
+      const fl=t?.86+.14*Math.sin(t*7.2+li*2.3)*Math.cos(t*4.1+li):1;
+      const r=.19*fl,h=.24*fl;
+      R.face([[ax-rx*r,ay,az-rz*r],[ax,ay+h,az],[ax+rx*r,ay,az+rz*r],[ax,ay-h*.6,az]],'flat',[1,.92*fl,.48,.78*fl]);
+      li++;
+    }
   }
   return {draw,route,valid,surface,zone,ring,river,bridgeZ,decorations,treeShade};
 })();

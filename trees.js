@@ -67,12 +67,14 @@ const Trees=(()=>{
   // Trunks never move. t=0 (reduced motion) leaves every crown at rest.
   function crowns(p,y,opacity=1,t=0){
     const tree=p.mesh??=assemble(p),R=Render,right=R.right;
-    const gust=.75+.25*Math.sin(t*.21+p.x*.09+p.z*.05);
+    const gust=.72+.28*Math.sin(t*.28+p.x*.12+p.z*.08);
     for(const c of tree.crowns){
       const [x,up,z]=c.center;
-      const reach=p.h*(.006+.012*up/p.h)*gust;
-      const s=t?Math.sin(t*.83+p.phase+c.layer*1.37)*reach:0;
-      R.crown(p.name,c.layer,x+right[0]*s,y+up,z+right[2]*s,c.w,c.h,R.project(x,y,z).d,opacity,s*.6);
+      const reach=p.h*(.020+.032*up/p.h)*gust;
+      const ph=t*.95+p.x*.16+p.z*.11+p.phase+c.layer*1.25;
+      const s=t?Math.sin(ph)*reach:0;
+      const bob=t?Math.cos(ph*1.3)*p.h*.007:0;
+      R.crown(p.name,c.layer,x+right[0]*s,y+up+bob,z+right[2]*s,c.w,c.h,R.project(x,y,z).d,opacity,s*1.15);
     }
   }
   return {trunk,crowns};

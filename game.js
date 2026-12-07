@@ -3,12 +3,12 @@
   const el=id=>document.getElementById(id),R=Render,M=Meadow;
   const world=el('world'),marks=el('marks'),journal=el('journal'),live=el('live');
   const saveKey='meadow-and-kettle-v1',now=MotionDebug.now,clamp=(n,a,b)=>Math.min(b,Math.max(a,n)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-  // Locked 1:1 to chibi walk sheet (89.5px two-step stride = 1.074 world units -> 2.00 cycles/s = 16.0 fps path, 14.9 fps keys).
-  const pathSpeed=2.15,keySpeed=2.00;
+  // Locked 1:1 to 16-frame walk sheet (95.5px two-step stride = 1.146 world units -> 2.00 cycles/s = 32.0 fps path, 29.7 fps keys).
+  const pathSpeed=2.29,keySpeed=2.13;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const kinds={berry:{title:'Blueberry Puff',hp:9,xp:8,h:.96},peach:{title:'Peachling',hp:12,xp:11,h:1.03},acorn:{title:'Acorn Pip',hp:11,xp:10,h:.85}};
   const homes=[['berry',-.95,5.9],['berry',-5.9,2.3],['acorn',4.5,4.25],['berry',-7.2,9.2],['peach',-3.8,-10.8],['peach',-9.4,-11.25],['acorn',6.8,-8.6],['peach',.5,-15.6],['acorn',10,-17.5]];
-  const mobs=homes.map(([kind,x,z],id)=>({id,kind,x,z,sx:x,sz:z,hp:kinds[kind].hp,backAt:0,hit:0,phase:id*2.71,flip:false}));
+  const mobs=homes.map(([kind,x,z],id)=>({id,kind,x,z,sx:x,sz:z,hp:kinds[kind].hp,backAt:0,hit:0,diedAt:-50,phase:id*2.71,flip:false}));
   let xpTotal=0,counts={berry:0,peach:0,acorn:0},soundOn=true,storageOK=true;
   const hero={x:-3.12,z:6.6,dx:1,dz:-.12,walkDistance:0,state:'stand',moving:false};
   let path=[],target=null,nextHit=0,swingAt=-50,lastInput=now(),lastNow=now(),lastSave=0,routeDistance=0,saveDirty=false,marker=null,foundAt=0,desiredYaw=0,goalZoom=1,seenInput=false;
@@ -99,7 +99,7 @@
     if(!document.hidden&&now()-t<.78)pendingDamage.push({x:m.x,z:m.z,power:s.power,t});
     if(now()-t<.25)tone(184+Math.max(m.hp,0)*7,.11,0,.32,'triangle');
     if(m.hp===0){
-      xpTotal+=kinds[m.kind].xp;counts[m.kind]++;m.backAt=t+13;
+      xpTotal+=kinds[m.kind].xp;counts[m.kind]++;m.backAt=t+13;m.diedAt=t;
       if(now()-t<1){burst(m,t);tone(523,.32,.04);tone(659,.45,.16);}
       pop(hero.x,1.9,hero.z,'+'+kinds[m.kind].xp+' XP','xp',t);
       const level=stats().level;if(level>s.level&&now()-t<2){
@@ -170,25 +170,31 @@
   const hp=document.createElement('div');hp.className='hp';hp.innerHTML='<i></i>';el('effects').append(hp);
   function drawMobs(t){
     for(const m of mobs){
-      if(!m.hp){m.btn.hidden=true;continue;}const kind=kinds[m.kind];
-      const mov=target!==m&&!reduced;const impact=Math.max(0,1-(t-m.hit)/.22);
-      const y=M.surface(m.x,m.z),height=kind.h*(1-impact*.10);
-      // Idle life (visual only): a soft jelly breath on each monster's own phase,
-      // and while wandering a small hop that squashes a touch on landing.
-      const breath=reduced?0:Math.sin(t*2.6+m.phase*1.9);
-      const hop=mov?Math.abs(Math.sin(t*2.4+m.phase)):0,land=mov?(1-hop)**4:0;
-      const squash=.035*breath-.06*land;
-      // Combat pop: a brief white flash and a damped wobble away from the traveler.
-      const since=t-m.hit,flash=reduced?0:Math.max(0,1-since/.12);
-      let wx=0,wz=0;
-      if(!reduced&&since>=0&&since<.6){
-        const d=dist(hero,m)||1,wob=.085*Math.exp(-since*9)*Math.sin(since*30);
-        wx=(m.x-hero.x)/d*wob;wz=(m.z-hero.z)/d*wob;
+      const kind=kinds[m.kind],y=M.surface(m.x,m.z);
+      if(!m.hp){
+        m.btn.hidden=true;
+        const deadFor=t-m.diedAt;
+        if(deadFor>=0&&deadFor<.56&&!reduced){
+          const col=Math.min(15,12+Math.floor(deadFor/.14));
+          R.monsterFrame(m.kind,col,m.x,y,m.z,kind.h,{flip:m.flip});
+        }
+        continue;
       }
-      R.shadow(m.x,y,m.z,.42,.29,.9,.56,true);
+      const since=t-m.hit,flash=reduced?0:Math.max(0,1-since/.12);
+      let col=0,wx=0,wz=0;
+      if(!reduced&&since>=0&&since<.28){
+        col=since<.14?10:11;
+        const d=dist(hero,m)||1,wob=.07*Math.exp(-since*10);
+        wx=(m.x-hero.x)/d*wob;wz=(m.z-hero.z)/d*wob;
+      }else if(target!==m&&!reduced){
+        col=4+Math.floor((t*6.5+m.phase)%6);
+      }else if(!reduced){
+        col=Math.floor((t*3.6+m.phase)%4);
+      }
+      R.shadow(m.x,y,m.z,.36,.24,.88,.48,true);
       if(m===target)M.ring(m.x,y+.045,m.z,.65,.52,[1,.89,.54,.98],.065);
-      R.sprite(m.kind,m.x+wx,y+hop*.045,m.z+wz,height*(1+squash),{stretch:(1+impact*.13)*(1-squash*.85),flip:m.flip,lean:Math.sin(t*1.3+m.phase)*.02,flash});
-      const p=R.project(m.x,y,m.z),top=R.project(m.x,y+height,m.z);
+      R.monsterFrame(m.kind,col,m.x+wx,y,m.z+wz,kind.h,{flip:m.flip,flash});
+      const p=R.project(m.x,y,m.z),top=R.project(m.x,y+kind.h,m.z);
       const hh=Math.max(36,p.y-top.y),ww=Math.max(40,hh*.92);
       m.btn.hidden=p.d<.9||p.x<-ww||p.x>R.width+ww||p.y<0||p.y>R.height+hh;
       if(!m.btn.hidden){Object.assign(m.btn.style,{left:p.x+'px',top:(p.y+3)+'px',height:hh+'px',width:ww+'px',zIndex:String(Math.max(0,Math.round(1000-p.d*10)))});}
